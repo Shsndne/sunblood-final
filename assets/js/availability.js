@@ -2,7 +2,8 @@ let currentSlide = 0;
 let slidesData = [];
 
 // Path API - sesuaikan dengan lokasi file
-const API_URL = '../api/blood_availability.php';
+const API_URL = 'pages/blood_availability.php';
+
 
 function loadSlides() {
   $.getJSON(API_URL)
