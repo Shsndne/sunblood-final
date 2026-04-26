@@ -644,9 +644,6 @@ $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'dashboard';
             </div><!-- /rs-list -->
         </div><!-- /tab-stok -->
 
-        <!-- ══════════════════════════════════════════
-             UMPAN BALIK
-        ══════════════════════════════════════════ -->
 <!-- ══════════════════════════════════════════
      UMPAN BALIK
 ══════════════════════════════════════════ -->
@@ -710,8 +707,7 @@ $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'dashboard';
         </table>
     </div>
 </div>
-<!-- ═══════════════════════════════════════════════════════
-     MODAL: TAMBAH RUMAH SAKIT
+        <!-- MODAL: TAMBAH RUMAH SAKIT -->
 ═══════════════════════════════════════════════════════ -->
 <div class="modal-overlay" id="modal-tambah-rs">
     <div class="modal">

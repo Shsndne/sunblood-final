@@ -1,0 +1,41 @@
+[33mcommit 7e09ed46156f28a4c4fed363cf33047833f5c1a7[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmaster[m[33m)[m
+Author: Nadine Zaskia Zafira <shasa.nadine1548@gmail.com>
+Date:   Sun Apr 26 20:06:09 2026 +0700
+
+    Merge semua file client dari branch nadine
+
+[33mcommit 452eeb63ff004525462ca62ec2fe5651ec998c1f[m[33m ([m[1;31morigin/master[m[33m, [m[1;31morigin/HEAD[m[33m)[m
+Author: Nadine Zaskia Zafira <shasa.nadine1548@gmail.com>
+Date:   Sun Apr 26 19:48:11 2026 +0700
+
+    tambah fitur feedback client
+
+[33mcommit 7e24dc823c013b336437553e067b4756b27281dc[m
+Author: Nadine Zaskia Zafira <shasa.nadine1548@gmail.com>
+Date:   Sun Apr 26 19:28:34 2026 +0700
+
+    Integrasi file client dari branch nadine ke master
+
+[33mcommit a6f433135de0ca36d7bc89660314a001a920f4ad[m
+Author: Nadine Zaskia Zafira <shasa.nadine1548@gmail.com>
+Date:   Sun Apr 26 19:26:49 2026 +0700
+
+    Integrasi file client dari branch nadine
+
+[33mcommit 83e08ccbc4ba401f4753eee1863e2b6ed3a0cc0b[m
+Author: Nadine Zaskia Zafira <shasa.nadine1548@gmail.com>
+Date:   Sun Apr 26 18:14:33 2026 +0700
+
+    Integrasikan feedback client ke master dengan DB admin
+
+[33mcommit be3a30f0872d87780f7661691413ac0ad9f1cb17[m
+Author: Nadine Zaskia Zafira <shasa.nadine1548@gmail.com>
+Date:   Sun Apr 26 17:47:23 2026 +0700
+
+    progress admin sebelum merge
+
+[33mcommit d7cc33203e229c9b318abf54fb904831c2f9379b[m
+Author: Nadine Zaskia Zafira <shasa.nadine1548@gmail.com>
+Date:   Sat Apr 25 10:07:53 2026 +0700
+
+    first commit

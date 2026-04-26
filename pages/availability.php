@@ -19,7 +19,6 @@
       <ul class="nav-links" id="nav-links">
         <li><a href="consultation.php">Konsultasi</a></li>
         <li><a href="availability.php" class="active">Ketersediaan Darah</a></li>
-        <li><a href="emergency.php" class="btn">Darurat</a></li>
       </ul>
     </div>
   </nav>

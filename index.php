@@ -33,7 +33,7 @@
           <p>SunBlood merupakan sebuah website edukasi donor darah yang bertujuan untuk memberikan informasi yang benar, jelas, dan mudah dipahami mengenai donor darah.</p>
           <div class="button-container">
             <a href="#about" class="btn btn-home">Cari Tahu <i class="bi bi-search"></i></a>
-            <a href="pages/regis.php" class="btn btn-home">Update Data <i class="bi bi-arrow-clockwise"></i></a>
+<a href="index1.php" class="btn btn-home">Update Data <i class="bi bi-arrow-clockwise"></i></a>
           </div>
         </div>
       </div>

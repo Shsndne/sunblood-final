@@ -3,265 +3,419 @@
 session_start();
 $con = mysqli_connect("localhost", "root", "12345", "myhmsdb", 3307);
 
-// ===================== RUMAH SAKIT =====================
-
-// Tambah RS
-if (isset($_POST['rs_tambah'])) {
-    $nama    = mysqli_real_escape_string($con, $_POST['rs_nama']);
-    $alamat  = mysqli_real_escape_string($con, $_POST['rs_alamat']);
-    $telepon = mysqli_real_escape_string($con, $_POST['rs_telepon']);
-    $foto_val = "NULL";
-    if (isset($_FILES['rs_foto']) && $_FILES['rs_foto']['error'] === 0) {
-        $dir = "uploads/rs/";
-        if (!is_dir($dir)) mkdir($dir, 0777, true);
-        $ext = pathinfo($_FILES['rs_foto']['name'], PATHINFO_EXTENSION);
-        $fn  = "rs_" . time() . "." . $ext;
-        move_uploaded_file($_FILES['rs_foto']['tmp_name'], $dir . $fn);
-        $foto_val = "'$fn'";
-    }
-    mysqli_query($con, "INSERT INTO rumahsakit(nama,alamat,telepon,foto) VALUES('$nama','$alamat','$telepon',$foto_val)");
-    $rs_id = mysqli_insert_id($con);
-    // Insert 8 golongan darah default
-    $gol = ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
-    foreach ($gol as $g) {
-        mysqli_query($con, "INSERT INTO stokdarah(rs_id,golongan,jumlah) VALUES($rs_id,'$g',0)");
-    }
-    echo "<script>alert('Rumah sakit berhasil ditambahkan!'); window.location.href='admin-panel1.php?tab=stok';</script>";
+// ── HAPUS FEEDBACK ──────────────────────────────────────
+if (isset($_POST['hapus_feedback'])) {
+    $fb_id = intval($_POST['hapus_feedback']);
+    mysqli_query($con, "DELETE FROM feedback WHERE id=$fb_id");
+    echo "<script>alert('Feedback berhasil dihapus!'); window.location.href='admin-panel1.php?tab=feedback';</script>";
     exit;
 }
 
-// Edit RS
-if (isset($_POST['rs_edit'])) {
-    $id      = intval($_POST['rs_id']);
-    $nama    = mysqli_real_escape_string($con, $_POST['rs_nama']);
-    $alamat  = mysqli_real_escape_string($con, $_POST['rs_alamat']);
-    $telepon = mysqli_real_escape_string($con, $_POST['rs_telepon']);
-    $foto_set = "";
-    if (isset($_FILES['rs_foto']) && $_FILES['rs_foto']['error'] === 0) {
-        $dir = "uploads/rs/";
-        if (!is_dir($dir)) mkdir($dir, 0777, true);
-        $ext = pathinfo($_FILES['rs_foto']['name'], PATHINFO_EXTENSION);
-        $fn  = "rs_" . $id . "_" . time() . "." . $ext;
-        move_uploaded_file($_FILES['rs_foto']['tmp_name'], $dir . $fn);
-        $foto_set = ", foto='$fn'";
+// ── TAMBAH RUMAH SAKIT ──────────────────────────────────────
+if (isset($_POST['tambah_rs'])) {
+    $nama    = mysqli_real_escape_string($con, trim($_POST['rs_nama']));
+    $alamat  = mysqli_real_escape_string($con, trim($_POST['rs_alamat']));
+    $telepon = mysqli_real_escape_string($con, trim($_POST['rs_telepon']));
+
+    if ($nama !== '') {
+        $result = mysqli_query($con, "INSERT INTO rumahsakit (nama, alamat, telepon) VALUES ('$nama','$alamat','$telepon')");
+        if ($result) {
+            $new_id = mysqli_insert_id($con);
+            // Auto-insert 8 golongan darah default dengan jumlah 0
+            $gol_default = ['A+','A-','B+','B-','AB+','AB-','O+','O-'];
+            foreach ($gol_default as $g) {
+                $gs = mysqli_real_escape_string($con, $g);
+                mysqli_query($con, "INSERT INTO stokdarah (rs_id, golongan, jumlah) VALUES ($new_id,'$gs',0)");
+            }
+            echo "<script>alert('Rumah sakit berhasil ditambahkan!'); window.location.href='admin-panel1.php?tab=stok';</script>";
+        } else {
+            echo "<script>alert('Gagal menambahkan rumah sakit!');</script>";
+        }
+    } else {
+        echo "<script>alert('Nama rumah sakit tidak boleh kosong!');</script>";
     }
-    mysqli_query($con, "UPDATE rumahsakit SET nama='$nama', alamat='$alamat', telepon='$telepon' $foto_set WHERE id=$id");
-    echo "<script>alert('Rumah sakit berhasil diperbarui!'); window.location.href='admin-panel1.php?tab=stok';</script>";
     exit;
 }
 
-// Hapus RS
-if (isset($_POST['rs_hapus'])) {
+// ── HAPUS RUMAH SAKIT ───────────────────────────────────────
+if (isset($_POST['hapus_rs'])) {
     $id = intval($_POST['rs_id']);
+    // Hapus foto jika ada
+    $row = mysqli_fetch_assoc(mysqli_query($con, "SELECT foto FROM rumahsakit WHERE id=$id"));
+    if (!empty($row['foto']) && file_exists("uploads/stok/" . $row['foto'])) {
+        unlink("uploads/stok/" . $row['foto']);
+    }
+    // stokdarah akan terhapus otomatis via ON DELETE CASCADE
     mysqli_query($con, "DELETE FROM rumahsakit WHERE id=$id");
     echo "<script>alert('Rumah sakit berhasil dihapus!'); window.location.href='admin-panel1.php?tab=stok';</script>";
     exit;
 }
 
-// Hapus foto RS
-if (isset($_POST['rs_hapus_foto'])) {
-    $id  = intval($_POST['rs_id']);
-    $row = mysqli_fetch_assoc(mysqli_query($con, "SELECT foto FROM rumahsakit WHERE id=$id"));
-    if ($row['foto'] && file_exists("uploads/rs/" . $row['foto'])) unlink("uploads/rs/" . $row['foto']);
-    mysqli_query($con, "UPDATE rumahsakit SET foto=NULL WHERE id=$id");
-    echo "<script>alert('Foto dihapus!'); window.location.href='admin-panel1.php?tab=stok&rs=$id';</script>";
-    exit;
-}
+// ── TAMBAH GOLONGAN DARAH ───────────────────────────────────
+if (isset($_POST['tambah_golongan'])) {
+    $rs_id  = intval($_POST['rs_id']);
+    $golongan = mysqli_real_escape_string($con, strtoupper(trim($_POST['golongan_baru'])));
+    $jumlah   = intval($_POST['jumlah_baru']);
 
-// Update stok darah
-if (isset($_POST['stok_update'])) {
-    $rs_id = intval($_POST['rs_id']);
-    $gol   = ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
-    foreach ($gol as $g) {
-        $key = 'jml_' . str_replace(['+','-'], ['p','m'], $g);
-        if (isset($_POST[$key])) {
-            $jml = intval($_POST[$key]);
-            mysqli_query($con, "UPDATE stokdarah SET jumlah=$jml WHERE rs_id=$rs_id AND golongan='$g'");
+    if ($golongan !== '') {
+        // Cek apakah sudah ada
+        $cek = mysqli_fetch_assoc(mysqli_query($con, "SELECT id FROM stokdarah WHERE rs_id=$rs_id AND golongan='$golongan'"));
+        if ($cek) {
+            echo "<script>alert('Golongan darah $golongan sudah ada untuk RS ini!'); window.location.href='admin-panel1.php?tab=stok';</script>";
+        } else {
+            mysqli_query($con, "INSERT INTO stokdarah (rs_id, golongan, jumlah) VALUES ($rs_id,'$golongan',$jumlah)");
+            echo "<script>alert('Golongan darah berhasil ditambahkan!'); window.location.href='admin-panel1.php?tab=stok';</script>";
         }
     }
-    echo "<script>alert('Stok darah berhasil diperbarui!'); window.location.href='admin-panel1.php?tab=stok&rs=$rs_id';</script>";
     exit;
 }
 
-// ===================== DOKTER =====================
-if (isset($_POST['docsub'])) {
-    $doctor   = mysqli_real_escape_string($con, $_POST['doctor']);
-    $dpassword= mysqli_real_escape_string($con, $_POST['dpassword']);
-    $demail   = mysqli_real_escape_string($con, $_POST['demail']);
-    $spec     = mysqli_real_escape_string($con, $_POST['special']);
-    $docFees  = mysqli_real_escape_string($con, $_POST['docFees']);
-    mysqli_query($con, "INSERT INTO doctb(username,password,email,spec,docFees) VALUES('$doctor','$dpassword','$demail','$spec','$docFees')");
-    echo "<script>alert('Dokter berhasil ditambahkan!');</script>";
+// ── HAPUS GOLONGAN DARAH ────────────────────────────────────
+if (isset($_POST['hapus_golongan'])) {
+    $stok_id = intval($_POST['stok_id']);
+    mysqli_query($con, "DELETE FROM stokdarah WHERE id=$stok_id");
+    echo "<script>alert('Golongan darah berhasil dihapus!'); window.location.href='admin-panel1.php?tab=stok';</script>";
+    exit;
 }
 
-if (isset($_POST['docsub1'])) {
-    $demail = mysqli_real_escape_string($con, $_POST['demail']);
-    $result = mysqli_query($con, "DELETE FROM doctb WHERE email='$demail'");
-    echo $result
-        ? "<script>alert('Dokter berhasil dihapus!');</script>"
-        : "<script>alert('Gagal menghapus dokter!');</script>";
+// ── UPDATE STOK ─────────────────────────────────────────────
+if (isset($_POST['stok_update'])) {
+    $id = intval($_POST['stok_id']);
+
+    if (isset($_FILES['foto']) && $_FILES['foto']['error'] === 0) {
+        $upload_dir = "uploads/stok/";
+        if (!is_dir($upload_dir)) mkdir($upload_dir, 0777, true);
+        $ext      = pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION);
+        $filename = "rs_" . $id . "_" . time() . "." . $ext;
+        move_uploaded_file($_FILES['foto']['tmp_name'], $upload_dir . $filename);
+        $fn = mysqli_real_escape_string($con, $filename);
+        mysqli_query($con, "UPDATE rumahsakit SET foto='$fn' WHERE id=$id");
+    }
+
+    if (isset($_POST['jumlah']) && is_array($_POST['jumlah'])) {
+        foreach ($_POST['jumlah'] as $stok_id_key => $val) {
+            $sid = intval($stok_id_key);
+            $v   = intval($val);
+            mysqli_query($con, "UPDATE stokdarah SET jumlah=$v WHERE id=$sid AND rs_id=$id");
+        }
+    }
+    echo "<script>alert('Stok berhasil diperbarui!'); window.location.href='admin-panel1.php?tab=stok';</script>";
+    exit;
 }
 
-// ===================== STATS =====================
-$total_dokter = mysqli_num_rows(mysqli_query($con, "SELECT * FROM doctb"));
-$total_pasien = mysqli_num_rows(mysqli_query($con, "SELECT * FROM patreg"));
-$total_rs     = mysqli_num_rows(mysqli_query($con, "SELECT * FROM rumahsakit"));
-$res_stok     = mysqli_query($con, "SELECT SUM(jumlah) as total FROM stokdarah");
-$total_stok   = mysqli_fetch_assoc($res_stok)['total'] ?? 0;
+// ── HAPUS FOTO RS ───────────────────────────────────────────
+if (isset($_POST['hapus_foto_rs'])) {
+    $id  = intval($_POST['rs_id']);
+    $row = mysqli_fetch_assoc(mysqli_query($con, "SELECT foto FROM rumahsakit WHERE id=$id"));
+    if (!empty($row['foto']) && file_exists("uploads/stok/" . $row['foto'])) {
+        unlink("uploads/stok/" . $row['foto']);
+    }
+    mysqli_query($con, "UPDATE rumahsakit SET foto=NULL WHERE id=$id");
+    echo "<script>alert('Foto berhasil dihapus!'); window.location.href='admin-panel1.php?tab=stok';</script>";
+    exit;
+}
 
-// Active tab & selected RS
+// ── HITUNG STATS ────────────────────────────────────────────
+$total_rs   = mysqli_num_rows(mysqli_query($con, "SELECT id FROM rumahsakit"));
+$res_stok   = mysqli_query($con, "SELECT SUM(jumlah) as total FROM stokdarah");
+$total_stok = mysqli_fetch_assoc($res_stok)['total'] ?? 0;
 $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'dashboard';
-$selected_rs = isset($_GET['rs']) ? intval($_GET['rs']) : 0;
 ?>
 <html lang="id">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard Admin - Sunblood</title>
+    <title>Dashboard Admin – Sunblood</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Bebas+Neue&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
-            --bg:#0f1117; --sidebar:#161b27; --card:#1c2133; --card2:#212840;
-            --border:#2a3150; --accent:#e53e3e; --accent2:#ff6b6b;
-            --blue:#3b82f6; --green:#10b981; --orange:#f59e0b;
-            --text:#e2e8f0; --muted:#8892a4; --sidebar-w:220px;
+            --bg:      #0c0c0f;
+            --sidebar: #111116;
+            --card:    #17171e;
+            --card2:   #1e1e28;
+            --border:  #252530;
+            --border2: #2e2e3c;
+            --accent:  #e8304a;
+            --accent-s:rgba(232,48,74,0.12);
+            --accent-g:rgba(232,48,74,0.28);
+            --text:    #e8e8f0;
+            --muted:   #6b6b80;
+            --green:   #1ede8a;
+            --amber:   #f5a623;
+            --sw:      230px;
         }
-        * { margin:0; padding:0; box-sizing:border-box; }
-        body { font-family:'Plus Jakarta Sans',sans-serif; background:var(--bg); color:var(--text); display:flex; min-height:100vh; }
+        *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
 
-        /* SIDEBAR */
-        .sidebar { width:var(--sidebar-w); background:var(--sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; z-index:100; }
-        .sidebar-logo { padding:24px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px; }
-        .logo-dot { width:32px; height:32px; background:var(--accent); border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; }
-        .logo-text { font-family:'Syne',sans-serif; font-size:18px; font-weight:800; color:#fff; }
-        .sidebar-nav { padding:16px 12px; flex:1; }
-        .nav-label { font-size:10px; font-weight:600; letter-spacing:1.2px; color:var(--muted); text-transform:uppercase; padding:0 8px; margin-bottom:8px; }
-        .nav-item { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; cursor:pointer; color:var(--muted); font-size:14px; font-weight:500; margin-bottom:2px; transition:all .2s; text-decoration:none; }
-        .nav-item:hover { background:var(--card); color:var(--text); }
-        .nav-item.active { background:rgba(229,62,62,.15); color:var(--accent2); }
-        .nav-icon { width:18px; text-align:center; font-size:14px; }
-        .sidebar-footer { padding:16px 12px; border-top:1px solid var(--border); }
-        .logout-btn { display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:8px; color:var(--muted); font-size:14px; font-weight:500; text-decoration:none; transition:all .2s; }
-        .logout-btn:hover { background:rgba(229,62,62,.1); color:var(--accent2); }
+        body {
+            font-family:'DM Sans',sans-serif;
+            background:var(--bg);
+            color:var(--text);
+            display:flex;
+            min-height:100vh;
+        }
 
-        /* MAIN */
-        .main { margin-left:var(--sidebar-w); flex:1; display:flex; flex-direction:column; }
-        .topbar { background:var(--sidebar); border-bottom:1px solid var(--border); padding:16px 32px; display:flex; align-items:center; justify-content:space-between; }
-        .page-title { font-family:'Syne',sans-serif; font-size:20px; font-weight:800; color:#fff; }
-        .admin-badge { background:var(--card); border:1px solid var(--border); padding:6px 14px; border-radius:20px; font-size:13px; font-weight:600; }
-        .content { padding:32px; flex:1; }
+        /* ── SIDEBAR ─────────────────────────────────── */
+        .sidebar {
+            width:var(--sw);
+            background:var(--sidebar);
+            border-right:1px solid var(--border);
+            display:flex; flex-direction:column;
+            position:fixed; top:0;left:0;bottom:0; z-index:100;
+        }
+        .sidebar-logo {
+            padding:26px 22px 20px;
+            border-bottom:1px solid var(--border);
+        }
+        .logo-mark { display:flex;align-items:center;gap:10px;margin-bottom:4px; }
+        .logo-drop {
+            width:34px;height:34px;background:var(--accent);
+            border-radius:50% 50% 50% 0;
+            display:flex;align-items:center;justify-content:center;
+            font-size:14px;flex-shrink:0;box-shadow:0 0 18px var(--accent-g);
+        }
+        .logo-text { font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:2px;color:#fff; }
+        .logo-sub  { font-size:9px;font-weight:700;color:var(--muted);letter-spacing:2.5px;text-transform:uppercase;padding-left:44px; }
+        .sidebar-nav { padding:20px 12px;flex:1; }
+        .nav-label { font-size:9px;font-weight:700;letter-spacing:2px;color:var(--muted);text-transform:uppercase;padding:0 10px;margin-bottom:8px; }
+        .nav-item {
+            display:flex;align-items:center;gap:11px;
+            padding:11px 12px;border-radius:10px;
+            cursor:pointer;color:var(--muted);
+            font-size:14px;font-weight:500;margin-bottom:3px;
+            transition:background .15s,color .15s;
+            text-decoration:none;position:relative;user-select:none;
+        }
+        .nav-item:hover { background:var(--card2);color:var(--text); }
+        .nav-item.active { background:var(--accent-s);color:#fff; }
+        .nav-item.active::before {
+            content:'';position:absolute;
+            left:0;top:22%;bottom:22%;
+            width:3px;background:var(--accent);
+            border-radius:0 3px 3px 0;
+        }
+        .nav-item.active .nav-icon { color:var(--accent); }
+        .nav-icon { width:16px;text-align:center;font-size:13px; }
+        .sidebar-footer { padding:14px 12px;border-top:1px solid var(--border); }
+        .logout-btn {
+            display:flex;align-items:center;gap:10px;
+            padding:11px 12px;border-radius:10px;
+            color:var(--muted);font-size:13px;font-weight:500;
+            text-decoration:none;transition:background .15s,color .15s;
+        }
+        .logout-btn:hover { background:rgba(232,48,74,.08);color:var(--accent); }
 
-        /* TAB */
+        /* ── MAIN ────────────────────────────────────── */
+        .main { margin-left:var(--sw);flex:1;display:flex;flex-direction:column;min-height:100vh; }
+        .topbar {
+            background:var(--sidebar);border-bottom:1px solid var(--border);
+            padding:0 36px;height:62px;
+            display:flex;align-items:center;justify-content:space-between;
+            position:sticky;top:0;z-index:50;
+        }
+        .page-title { font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:2.5px;color:#fff; }
+        .admin-chip {
+            background:var(--card2);border:1px solid var(--border2);
+            padding:7px 16px;border-radius:20px;
+            font-size:12px;font-weight:600;color:var(--text);
+            display:flex;align-items:center;gap:8px;
+        }
+        .status-dot { width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green); }
+        .content { padding:36px;flex:1; }
+
+        /* ── TABS ────────────────────────────────────── */
         .tab-pane { display:none; }
-        .tab-pane.active { display:block; }
+        .tab-pane.active { display:block;animation:fadeUp .22s ease; }
+        @keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
 
-        /* STATS */
-        .stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:20px; margin-bottom:32px; }
-        .stat-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:24px; position:relative; overflow:hidden; transition:transform .2s,border-color .2s; }
-        .stat-card:hover { transform:translateY(-2px); border-color:var(--accent); }
-        .stat-icon { width:42px; height:42px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; margin-bottom:16px; }
-        .stat-card.red .stat-icon  { background:rgba(229,62,62,.15); color:var(--accent2); }
-        .stat-card.blue .stat-icon { background:rgba(59,130,246,.15); color:#60a5fa; }
-        .stat-card.green .stat-icon{ background:rgba(16,185,129,.15); color:#34d399; }
-        .stat-card.orange .stat-icon{ background:rgba(245,158,11,.15); color:#fbbf24; }
-        .stat-label { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.8px; margin-bottom:6px; }
-        .stat-value { font-family:'Syne',sans-serif; font-size:32px; font-weight:800; color:#fff; line-height:1; }
+        /* ── STAT CARDS ──────────────────────────────── */
+        .stats-grid { display:grid;grid-template-columns:repeat(2,1fr);gap:20px;margin-bottom:36px;max-width:580px; }
+        .stat-card { background:var(--card);border:1px solid var(--border2);border-radius:16px;padding:28px;transition:transform .2s; }
+        .stat-card:hover { transform:translateY(-2px); }
+        .stat-card.red   { border-top:3px solid var(--accent); }
+        .stat-card.green { border-top:3px solid var(--green); }
+        .stat-icon-wrap { width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:20px; }
+        .stat-card.red   .stat-icon-wrap { background:var(--accent-s);color:var(--accent); }
+        .stat-card.green .stat-icon-wrap { background:rgba(30,222,138,.1);color:var(--green); }
+        .stat-label { font-size:11px;font-weight:700;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:6px; }
+        .stat-value { font-family:'Space Mono',monospace;font-size:36px;font-weight:700;color:#fff;line-height:1; }
 
-        /* SECTION TITLE */
-        .section-title { font-family:'Syne',sans-serif; font-size:16px; font-weight:700; color:#fff; margin-bottom:16px; }
+        /* ── TYPOGRAPHY ──────────────────────────────── */
+        .section-title { font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:2px;color:#fff;margin-bottom:16px; }
 
-        /* TABLE */
-        .table-wrap { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
-        .table-wrap table { width:100%; border-collapse:collapse; font-size:13px; }
-        .table-wrap thead tr { background:var(--card2); border-bottom:1px solid var(--border); }
-        .table-wrap th { padding:12px 16px; text-align:left; font-size:11px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; color:var(--muted); }
-        .table-wrap td { padding:12px 16px; border-bottom:1px solid var(--border); color:var(--text); }
-        .table-wrap tr:last-child td { border-bottom:none; }
-        .table-wrap tr:hover td { background:rgba(255,255,255,.02); }
+        /* ── SUMMARY ─────────────────────────────────── */
+        .summary-box { background:var(--card);border:1px solid var(--border2);border-radius:16px;padding:8px 28px; }
+        .summary-row { display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--border); }
+        .summary-row:last-child { border-bottom:none; }
+        .summary-key { font-size:13px;color:var(--muted);font-weight:500; }
+        .summary-val { font-family:'Space Mono',monospace;font-size:14px;font-weight:700;color:#fff; }
 
-        /* BTN */
-        .btn { padding:10px 20px; border-radius:8px; border:none; cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif; font-size:13px; font-weight:600; transition:all .2s; }
-        .btn-primary { background:var(--accent); color:#fff; }
-        .btn-primary:hover { background:#c53030; }
-        .btn-danger { background:rgba(229,62,62,.15); color:var(--accent2); border:1px solid rgba(229,62,62,.3); }
-        .btn-sm { padding:6px 12px; font-size:12px; }
-        .btn-blue { background:rgba(59,130,246,.15); color:#60a5fa; border:1px solid rgba(59,130,246,.3); }
+        /* ── SECTION HEADER ──────────────────────────── */
+        .section-header { display:flex;align-items:center;justify-content:space-between;margin-bottom:20px; }
 
-        /* FORM */
-        .form-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:28px; max-width:560px; }
-        .form-group { margin-bottom:18px; }
-        .form-group label { display:block; font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; margin-bottom:6px; }
-        .form-group input, .form-group select, .form-group textarea {
-            width:100%; background:var(--card2); border:1px solid var(--border); border-radius:8px;
-            padding:10px 14px; color:var(--text); font-family:'Plus Jakarta Sans',sans-serif; font-size:13px; outline:none; transition:border-color .2s;
+        /* ── RS LIST ─────────────────────────────────── */
+        .rs-list { display:flex;flex-direction:column;gap:24px; }
+        .rs-card { background:var(--card);border:1px solid var(--border2);border-radius:16px;overflow:hidden; }
+
+        .rs-layout {
+            display:grid;
+            grid-template-columns:260px 1fr;
+            min-height:240px;
         }
-        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color:var(--accent); }
-        .form-group select option { background:var(--card2); }
 
-        /* RS CARD */
-        .rs-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:20px; margin-bottom:24px; }
-        .rs-card { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; cursor:pointer; transition:border-color .2s,transform .2s; }
-        .rs-card:hover { border-color:var(--accent); transform:translateY(-2px); }
-        .rs-card.selected { border-color:var(--accent); }
-        .rs-foto { height:150px; background:var(--card2); display:flex; align-items:center; justify-content:center; overflow:hidden; }
-        .rs-foto img { width:100%; height:100%; object-fit:cover; }
-        .rs-body { padding:16px; }
-        .rs-nama { font-family:'Syne',sans-serif; font-size:15px; font-weight:700; color:#fff; margin-bottom:4px; }
-        .rs-info { font-size:12px; color:var(--muted); margin-bottom:3px; }
+        /* Foto kolom */
+        .rs-foto-col { background:var(--card2);border-right:1px solid var(--border);display:flex;flex-direction:column; }
+        .rs-foto-img { flex:1;overflow:hidden;min-height:170px; }
+        .rs-foto-img img { width:100%;height:100%;object-fit:cover;display:block; }
+        .rs-foto-empty { display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--muted);gap:8px; }
+        .rs-foto-empty i { font-size:30px;opacity:.2; }
+        .rs-foto-empty span { font-size:11px; }
+        .rs-foto-actions { padding:10px 12px;display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border); }
 
-        /* STOK GRID */
-        .stok-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
-        .stok-item { background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:12px; text-align:center; }
-        .stok-gol { font-family:'Syne',sans-serif; font-size:18px; font-weight:800; color:#fff; margin-bottom:6px; }
-        .stok-input { width:100%; background:var(--card); border:1px solid var(--border); border-radius:6px; padding:6px 8px; color:var(--text); font-family:'Plus Jakarta Sans',sans-serif; font-size:13px; text-align:center; outline:none; }
+        /* Darah kolom */
+        .rs-darah-col { display:flex;flex-direction:column; }
+        .rs-header { background:var(--card2);border-bottom:1px solid var(--border);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:10px; }
+        .rs-header-left { display:flex;align-items:center;gap:10px; }
+        .rs-name { font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:1.5px;color:#fff; }
 
-        /* MODAL */
-        .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:200; align-items:center; justify-content:center; }
+        .rs-blood-grid { padding:16px 20px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;flex:1; }
+
+        .blood-cell { background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 8px;text-align:center;position:relative; }
+        .blood-cell-del {
+            position:absolute;top:5px;right:5px;
+            width:18px;height:18px;border-radius:5px;
+            background:transparent;border:none;cursor:pointer;
+            color:var(--muted);font-size:9px;
+            display:flex;align-items:center;justify-content:center;
+            transition:all .15s;opacity:0;
+        }
+        .blood-cell:hover .blood-cell-del { opacity:1; }
+        .blood-cell-del:hover { background:rgba(232,48,74,.15);color:var(--accent); }
+        .blood-type { font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:1px;color:#fff;margin-bottom:8px; }
+        .blood-input {
+            width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:8px;
+            padding:7px 6px;color:var(--text);
+            font-family:'Space Mono',monospace;font-size:15px;font-weight:700;
+            text-align:center;outline:none;transition:border-color .2s;
+        }
+        .blood-input:focus { border-color:var(--accent); }
+        .blood-unit { margin-top:6px; }
+
+        /* ── BADGE ───────────────────────────────────── */
+        .badge { display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:3px 9px;border-radius:20px;letter-spacing:.5px; }
+        .badge-green { background:rgba(30,222,138,.1);color:var(--green); }
+        .badge-amber { background:rgba(245,166,35,.1);color:var(--amber); }
+        .badge-red   { background:rgba(232,48,74,.12);color:#fc8181; }
+
+        /* ── BUTTONS ─────────────────────────────────── */
+        .btn {
+            padding:9px 16px;border-radius:9px;border:none;cursor:pointer;
+            font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;
+            transition:all .18s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+        }
+        .btn-primary { background:var(--accent);color:#fff; }
+        .btn-primary:hover { background:#c9283f;box-shadow:0 4px 14px var(--accent-g); }
+        .btn-green { background:rgba(30,222,138,.15);color:var(--green);border:1px solid rgba(30,222,138,.25); }
+        .btn-green:hover { background:rgba(30,222,138,.25); }
+        .btn-ghost { background:var(--card2);color:var(--muted);border:1px solid var(--border2); }
+        .btn-ghost:hover { color:var(--text); }
+        .btn-danger { background:rgba(232,48,74,.08);color:var(--accent);border:1px solid rgba(232,48,74,.2); }
+        .btn-danger:hover { background:rgba(232,48,74,.18); }
+        .btn-sm { padding:7px 12px;font-size:12px; }
+
+        /* ── FILE UPLOAD ─────────────────────────────── */
+        .file-label {
+            display:flex;align-items:center;gap:7px;
+            background:var(--card);border:1px solid var(--border2);border-radius:9px;
+            padding:7px 11px;cursor:pointer;font-size:12px;color:var(--muted);
+            transition:all .18s;flex:1;overflow:hidden;
+        }
+        .file-label:hover { border-color:var(--accent);color:var(--text); }
+        .file-label-text { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1; }
+
+        /* ── MODAL ───────────────────────────────────── */
+        .modal-overlay {
+            display:none;position:fixed;inset:0;
+            background:rgba(0,0,0,.65);z-index:999;
+            align-items:center;justify-content:center;
+        }
         .modal-overlay.open { display:flex; }
-        .modal-box { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:28px; width:100%; max-width:500px; max-height:90vh; overflow-y:auto; }
-        .modal-title { font-family:'Syne',sans-serif; font-size:18px; font-weight:700; color:#fff; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; }
-        .modal-close { background:none; border:none; color:var(--muted); font-size:18px; cursor:pointer; }
-        .modal-close:hover { color:#fff; }
+        .modal {
+            background:var(--card);border:1px solid var(--border2);border-radius:18px;
+            padding:32px;width:100%;max-width:480px;
+            animation:fadeUp .2s ease;position:relative;
+        }
+        .modal-title { font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:2px;color:#fff;margin-bottom:24px; }
+        .modal-close {
+            position:absolute;top:18px;right:18px;
+            width:32px;height:32px;border-radius:8px;
+            background:var(--card2);border:1px solid var(--border2);
+            color:var(--muted);font-size:14px;cursor:pointer;
+            display:flex;align-items:center;justify-content:center;
+            transition:all .15s;
+        }
+        .modal-close:hover { color:var(--text);background:var(--border); }
 
-        /* SEARCH BAR */
-        .search-bar { display:flex; gap:10px; margin-bottom:16px; }
-        .search-bar input { flex:1; background:var(--card2); border:1px solid var(--border); border-radius:8px; padding:10px 14px; color:var(--text); font-family:'Plus Jakarta Sans',sans-serif; font-size:13px; outline:none; }
-        .search-bar input:focus { border-color:var(--accent); }
-        .search-bar input::placeholder { color:var(--muted); }
+        /* ── FORM ELEMENTS ───────────────────────────── */
+        .form-group { margin-bottom:16px; }
+        .form-label { display:block;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:6px; }
+        .form-input, .form-select {
+            width:100%;background:var(--card2);border:1px solid var(--border2);border-radius:9px;
+            padding:10px 14px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;
+            outline:none;transition:border-color .2s;
+        }
+        .form-input:focus, .form-select:focus { border-color:var(--accent); }
+        .form-input::placeholder { color:var(--muted); }
+        .form-select option { background:var(--card2); }
+        .form-row { display:grid;grid-template-columns:1fr 1fr;gap:12px; }
+        .form-actions { display:flex;gap:10px;justify-content:flex-end;margin-top:24px;padding-top:20px;border-top:1px solid var(--border); }
 
-        .pw-match { font-size:12px; margin-top:4px; }
+        /* ── TABLE ───────────────────────────────────── */
+        .table-wrap { background:var(--card);border:1px solid var(--border2);border-radius:16px;overflow:hidden; }
+        .table-wrap table { width:100%;border-collapse:collapse;font-size:13px; }
+        .table-wrap thead tr { background:var(--card2);border-bottom:1px solid var(--border); }
+        .table-wrap th { padding:13px 20px;text-align:left;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted); }
+        .table-wrap td { padding:14px 20px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:top; }
+        .table-wrap tr:last-child td { border-bottom:none; }
+        .table-wrap tr:hover td { background:rgba(255,255,255,.015); }
+        .td-msg { max-width:420px;line-height:1.55;color:var(--muted); }
+        .empty-state { text-align:center;padding:52px 20px !important;color:var(--muted); }
+        .empty-state i { display:block;font-size:32px;margin-bottom:12px;opacity:.18; }
 
-        /* BREADCRUMB */
-        .breadcrumb { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); margin-bottom:20px; }
-        .breadcrumb a { color:var(--accent2); text-decoration:none; }
-        .breadcrumb span { color:var(--muted); }
+        /* ── RS CARD FOOTER ──────────────────────────── */
+        .rs-card-footer {
+            padding:10px 14px;border-top:1px solid var(--border);
+            background:var(--card2);display:flex;align-items:center;
+            justify-content:space-between;gap:10px;flex-wrap:wrap;
+        }
+        .rs-footer-left { display:flex;gap:8px;flex-wrap:wrap; }
+        .rs-footer-right { display:flex;gap:8px;flex-wrap:wrap; }
     </style>
 </head>
 <body>
 
-<!-- SIDEBAR -->
+<!-- ═══ SIDEBAR ═══ -->
 <aside class="sidebar">
     <div class="sidebar-logo">
-        <div class="logo-dot">🩸</div>
-        <span class="logo-text">Sunblood</span>
+        <div class="logo-mark">
+            <div class="logo-drop">🩸</div>
+            <span class="logo-text">Sunblood</span>
+        </div>
+        <div class="logo-sub">Admin Panel</div>
     </div>
     <nav class="sidebar-nav">
-        <div class="nav-label">Menu</div>
-        <a class="nav-item <?= $active_tab=='dashboard'?'active':'' ?>" href="admin-panel1.php?tab=dashboard">
+        <div class="nav-label">Navigasi</div>
+        <a class="nav-item<?php echo $active_tab==='dashboard'?' active':''; ?>"
+           href="javascript:void(0)" onclick="showTab('dashboard',this);return false;">
             <i class="nav-icon fas fa-th-large"></i> Dashboard
         </a>
-        <a class="nav-item <?= $active_tab=='dokter'?'active':'' ?>" href="admin-panel1.php?tab=dokter">
-            <i class="nav-icon fas fa-user-md"></i> Dokter
+        <a class="nav-item<?php echo $active_tab==='stok'?' active':''; ?>"
+           href="javascript:void(0)" onclick="showTab('stok',this);return false;">
+            <i class="nav-icon fas fa-tint"></i> Kelola Stok Darah
         </a>
-        <a class="nav-item <?= $active_tab=='stok'?'active':'' ?>" href="admin-panel1.php?tab=stok">
-            <i class="nav-icon fas fa-tint"></i> Stok Darah
-        </a>
-        <a class="nav-item <?= $active_tab=='kelola'?'active':'' ?>" href="admin-panel1.php?tab=kelola">
-            <i class="nav-icon fas fa-cog"></i> Kelola Stok
-        </a>
-        <a class="nav-item <?= $active_tab=='feedback'?'active':'' ?>" href="admin-panel1.php?tab=feedback">
+        <a class="nav-item<?php echo $active_tab==='feedback'?' active':''; ?>"
+           href="javascript:void(0)" onclick="showTab('feedback',this);return false;">
             <i class="nav-icon fas fa-comment-dots"></i> Umpan Balik
         </a>
     </nav>
@@ -272,368 +426,475 @@ $selected_rs = isset($_GET['rs']) ? intval($_GET['rs']) : 0;
     </div>
 </aside>
 
-<!-- MAIN -->
+<!-- ═══ MAIN ═══ -->
 <div class="main">
+
     <div class="topbar">
-        <div class="page-title">
+        <div class="page-title" id="topbar-title">
             <?php
-            $titles = ['dashboard'=>'Dashboard','dokter'=>'Dokter','stok'=>'Stok Darah'=>'kelola'=>'Kelola Stok','feedback'=>'Umpan Balik'];
+            $titles=['dashboard'=>'Dashboard','stok'=>'Kelola Stok Darah','feedback'=>'Umpan Balik'];
             echo $titles[$active_tab] ?? 'Dashboard';
             ?>
         </div>
-        <div class="topbar-right">
-            <span class="admin-badge"><i class="fas fa-shield-alt" style="color:var(--accent);margin-right:6px;"></i>Admin</span>
+        <div class="admin-chip">
+            <div class="status-dot"></div>
+            Administrator
         </div>
     </div>
 
     <div class="content">
 
-        <!-- ========== DASHBOARD ========== -->
-        <div class="tab-pane <?= $active_tab=='dashboard'?'active':'' ?>" id="tab-dashboard">
+        <!-- ══════════════════════════════════════════
+             DASHBOARD
+        ══════════════════════════════════════════ -->
+        <div class="tab-pane<?php echo $active_tab==='dashboard'?' active':''; ?>" id="tab-dashboard">
             <div class="stats-grid">
                 <div class="stat-card red">
-                    <div class="stat-icon"><i class="fas fa-hospital"></i></div>
+                    <div class="stat-icon-wrap"><i class="fas fa-hospital"></i></div>
                     <div class="stat-label">Total Rumah Sakit</div>
-                    <div class="stat-value"><?= $total_rs ?></div>
-                </div>
-                <div class="stat-card blue">
-                    <div class="stat-icon"><i class="fas fa-user-md"></i></div>
-                    <div class="stat-label">Total Dokter</div>
-                    <div class="stat-value"><?= $total_dokter ?></div>
+                    <div class="stat-value"><?php echo $total_rs; ?></div>
                 </div>
                 <div class="stat-card green">
-                    <div class="stat-icon"><i class="fas fa-users"></i></div>
-                    <div class="stat-label">Total Pasien</div>
-                    <div class="stat-value"><?= $total_pasien ?></div>
-                </div>
-                <div class="stat-card orange">
-                    <div class="stat-icon"><i class="fas fa-tint"></i></div>
-                    <div class="stat-label">Total Stok Darah</div>
-                    <div class="stat-value"><?= $total_stok ?></div>
+                    <div class="stat-icon-wrap"><i class="fas fa-tint"></i></div>
+                    <div class="stat-label">Total Kantong Darah</div>
+                    <div class="stat-value"><?php echo $total_stok; ?></div>
                 </div>
             </div>
+
             <div class="section-title">Ringkasan Sistem</div>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Informasi</th><th>Jumlah</th></tr></thead>
-                    <tbody>
-                        <tr><td>Total Rumah Sakit</td><td><?= $total_rs ?></td></tr>
-                        <tr><td>Total Dokter Terdaftar</td><td><?= $total_dokter ?></td></tr>
-                        <tr><td>Total Pasien Terdaftar</td><td><?= $total_pasien ?></td></tr>
-                        <tr><td>Total Stok Darah (Kantong)</td><td><?= $total_stok ?></td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- ========== DOKTER ========== -->
-        <div class="tab-pane <?= $active_tab=='dokter'?'active':'' ?>" id="tab-dokter">
-            <div class="section-title">Daftar Dokter</div>
-            <div class="search-bar">
-                <form method="post" action="doctorsearch.php" style="display:flex;gap:10px;width:100%">
-                    <input type="text" name="doctor_contact" placeholder="Cari berdasarkan Email...">
-                    <button type="submit" name="doctor_search_submit" class="btn btn-primary">Cari</button>
-                </form>
-            </div>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Nama Dokter</th><th>Spesialisasi</th><th>Email</th><th>Biaya</th></tr></thead>
-                    <tbody>
-                        <?php
-                        $q = mysqli_query($con, "SELECT * FROM doctb");
-                        while ($row = mysqli_fetch_array($q)) {
-                            echo "<tr><td>{$row['username']}</td><td>{$row['spec']}</td><td>{$row['email']}</td><td>Rp {$row['docFees']}</td></tr>";
-                        }
-                        ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- ========== STOK DARAH ========== -->
-        <div class="tab-pane <?= $active_tab=='stok'?'active':'' ?>" id="tab-stok">
-
-            <?php if ($selected_rs > 0):
-                $rs = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM rumahsakit WHERE id=$selected_rs"));
-                if ($rs):
-                    $foto_rs = (!empty($rs['foto']) && file_exists("uploads/rs/".$rs['foto'])) ? "uploads/rs/".$rs['foto'] : null;
-            ?>
-            <!-- DETAIL RS -->
-            <div class="breadcrumb">
-                <a href="admin-panel1.php?tab=stok"><i class="fas fa-chevron-left" style="font-size:11px;"></i> Kembali</a>
-                <span>/</span>
-                <span><?= htmlspecialchars($rs['nama']) ?></span>
-            </div>
-
-            <!-- Info RS -->
-            <div style="display:flex;gap:20px;margin-bottom:28px;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;">
-                <div style="width:200px;min-height:150px;background:var(--card2);flex-shrink:0;display:flex;align-items:center;justify-content:center;position:relative;">
-                    <?php if ($foto_rs): ?>
-                        <img src="<?= $foto_rs ?>" style="width:100%;height:150px;object-fit:cover;">
-                    <?php else: ?>
-                        <i class="fas fa-hospital" style="font-size:40px;color:var(--border);"></i>
-                    <?php endif; ?>
+            <div class="summary-box">
+                <div class="summary-row">
+                    <span class="summary-key">Total Rumah Sakit Terdaftar</span>
+                    <span class="summary-val"><?php echo $total_rs; ?></span>
                 </div>
-                <div style="padding:20px;flex:1;">
-                    <div style="font-family:'Syne',sans-serif;font-size:20px;font-weight:800;color:#fff;margin-bottom:8px;"><?= htmlspecialchars($rs['nama']) ?></div>
-                    <div style="font-size:13px;color:var(--muted);margin-bottom:4px;"><i class="fas fa-map-marker-alt" style="margin-right:6px;"></i><?= htmlspecialchars($rs['alamat']) ?></div>
-                    <div style="font-size:13px;color:var(--muted);margin-bottom:16px;"><i class="fas fa-phone" style="margin-right:6px;"></i><?= htmlspecialchars($rs['telepon']) ?></div>
-                    <div style="display:flex;gap:8px;">
-                        <button class="btn btn-blue btn-sm" onclick="openEditModal()"><i class="fas fa-edit" style="margin-right:4px;"></i>Edit RS</button>
-                        <?php if ($foto_rs): ?>
-                        <form method="post" action="admin-panel1.php" style="margin:0;">
-                            <input type="hidden" name="rs_id" value="<?= $rs['id'] ?>">
-                            <button type="submit" name="rs_hapus_foto" class="btn btn-danger btn-sm" onclick="return confirm('Hapus foto?')">
-                                <i class="fas fa-image" style="margin-right:4px;"></i>Hapus Foto
-                            </button>
-                        </form>
-                        <?php endif; ?>
-                        <form method="post" action="admin-panel1.php" style="margin:0;">
-                            <input type="hidden" name="rs_id" value="<?= $rs['id'] ?>">
-                            <button type="submit" name="rs_hapus" class="btn btn-danger btn-sm" onclick="return confirm('Hapus rumah sakit ini beserta semua data stoknya?')">
-                                <i class="fas fa-trash" style="margin-right:4px;"></i>Hapus RS
-                            </button>
-                        </form>
-                    </div>
+                <div class="summary-row">
+                    <span class="summary-key">Total Kantong Darah (Semua Golongan)</span>
+                    <span class="summary-val"><?php echo $total_stok; ?></span>
                 </div>
-            </div>
-
-            <!-- Stok darah RS ini -->
-            <div class="section-title">Stok Darah - <?= htmlspecialchars($rs['nama']) ?></div>
-            <form method="post" action="admin-panel1.php">
-                <input type="hidden" name="rs_id" value="<?= $rs['id'] ?>">
-                <div class="stok-grid">
-                    <?php
-                    $gol_list = ['A+','A-','B+','B-','O+','O-','AB+','AB-'];
-                    foreach ($gol_list as $g):
-                        $key = 'jml_' . str_replace(['+','-'], ['p','m'], $g);
-                        $sd = mysqli_fetch_assoc(mysqli_query($con, "SELECT * FROM stokdarah WHERE rs_id={$rs['id']} AND golongan='$g'"));
-                        $jml = $sd ? $sd['jumlah'] : 0;
-                        $sc  = $jml == 0 ? '#fc8181' : ($jml < 10 ? '#f59e0b' : '#34d399');
-                        $st  = $jml == 0 ? 'Habis' : ($jml < 10 ? 'Menipis' : 'Tersedia');
-                    ?>
-                    <div class="stok-item">
-                        <div class="stok-gol"><?= $g ?></div>
-                        <input type="number" name="<?= $key ?>" value="<?= $jml ?>" min="0" class="stok-input">
-                        <div style="font-size:11px;margin-top:6px;color:<?= $sc ?>;"><?= $st ?></div>
-                    </div>
-                    <?php endforeach; ?>
-                </div>
-                <button type="submit" name="stok_update" class="btn btn-primary">
-                    <i class="fas fa-save" style="margin-right:6px;"></i>Simpan Stok Darah
-                </button>
-            </form>
-
-            <!-- Modal Edit RS -->
-            <div class="modal-overlay" id="editModal">
-                <div class="modal-box">
-                    <div class="modal-title">
-                        Edit Rumah Sakit
-                        <button class="modal-close" onclick="closeEditModal()"><i class="fas fa-times"></i></button>
-                    </div>
-                    <form method="post" action="admin-panel1.php" enctype="multipart/form-data">
-                        <input type="hidden" name="rs_id" value="<?= $rs['id'] ?>">
-                        <div class="form-group">
-                            <label>Nama Rumah Sakit</label>
-                            <input type="text" name="rs_nama" value="<?= htmlspecialchars($rs['nama']) ?>" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Alamat</label>
-                            <input type="text" name="rs_alamat" value="<?= htmlspecialchars($rs['alamat']) ?>">
-                        </div>
-                        <div class="form-group">
-                            <label>Telepon</label>
-                            <input type="text" name="rs_telepon" value="<?= htmlspecialchars($rs['telepon']) ?>">
-                        </div>
-                        <div class="form-group">
-                            <label>Foto Baru (opsional)</label>
-                            <label style="display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;cursor:pointer;">
-                                <i class="fas fa-camera" style="color:var(--muted);"></i>
-                                <span style="font-size:13px;color:var(--muted);" id="edit-foto-lbl">Pilih foto...</span>
-                                <input type="file" name="rs_foto" accept="image/*" style="display:none;"
-                                    onchange="document.getElementById('edit-foto-lbl').textContent=this.files[0].name">
-                            </label>
-                        </div>
-                        <div style="display:flex;gap:10px;">
-                            <button type="submit" name="rs_edit" class="btn btn-primary">Simpan Perubahan</button>
-                            <button type="button" class="btn btn-danger" onclick="closeEditModal()">Batal</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-            <script>
-            function openEditModal() { document.getElementById('editModal').classList.add('open'); }
-            function closeEditModal() { document.getElementById('editModal').classList.remove('open'); }
-            </script>
-
-            <?php endif; else: ?>
-
-            <!-- DAFTAR SEMUA RS -->
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-                <div class="section-title" style="margin:0;">Daftar Rumah Sakit</div>
-                <button class="btn btn-primary" onclick="document.getElementById('addRsModal').classList.add('open')">
-                    <i class="fas fa-plus" style="margin-right:6px;"></i>Tambah Rumah Sakit
-                </button>
-            </div>
-
-            <div class="rs-grid">
                 <?php
-                $rs_list = mysqli_query($con, "SELECT r.*, SUM(s.jumlah) as total_stok FROM rumahsakit r LEFT JOIN stokdarah s ON r.id=s.rs_id GROUP BY r.id ORDER BY r.id DESC");
-                $has_rs = false;
-                while ($r = mysqli_fetch_assoc($rs_list)):
-                    $has_rs = true;
-                    $foto = (!empty($r['foto']) && file_exists("uploads/rs/".$r['foto'])) ? "uploads/rs/".$r['foto'] : null;
-                    $ts   = $r['total_stok'] ?? 0;
+                $gol_all=['A+','A-','B+','B-','AB+','AB-','O+','O-'];
+                foreach($gol_all as $gol){
+                    $gs=mysqli_real_escape_string($con,$gol);
+                    $r=mysqli_fetch_assoc(mysqli_query($con,"SELECT SUM(jumlah) as t FROM stokdarah WHERE golongan='$gs'"));
+                    $t=$r['t']??0;
+                    echo "<div class='summary-row'>
+                            <span class='summary-key'>Golongan Darah $gol</span>
+                            <span class='summary-val'>$t kantong</span>
+                          </div>";
+                }
                 ?>
-                <div class="rs-card" onclick="window.location.href='admin-panel1.php?tab=stok&rs=<?= $r['id'] ?>'">
-                    <div class="rs-foto">
-                        <?php if ($foto): ?>
-                            <img src="<?= $foto ?>" alt="">
+            </div>
+        </div>
+
+        <!-- ══════════════════════════════════════════
+             KELOLA STOK DARAH
+        ══════════════════════════════════════════ -->
+        <div class="tab-pane<?php echo $active_tab==='stok'?' active':''; ?>" id="tab-stok">
+
+            <div class="section-header">
+                <div class="section-title" style="margin-bottom:0">Kelola Stok Darah</div>
+                <button class="btn btn-green" onclick="openModal('modal-tambah-rs')">
+                    <i class="fas fa-plus"></i> Tambah Rumah Sakit
+                </button>
+            </div>
+
+            <div class="rs-list">
+            <?php
+            $rs_res = mysqli_query($con, "SELECT * FROM rumahsakit ORDER BY id ASC");
+
+            if (mysqli_num_rows($rs_res) == 0) {
+                echo "<div style='background:var(--card);border:1px solid var(--border2);border-radius:16px;
+                        padding:52px;text-align:center;color:var(--muted);'>
+                        <i class='fas fa-hospital' style='font-size:36px;opacity:.15;display:block;margin-bottom:14px;'></i>
+                        Belum ada rumah sakit. Klik <strong style=\"color:var(--text)\">+ Tambah Rumah Sakit</strong> untuk memulai.
+                      </div>";
+            }
+
+            while ($rs = mysqli_fetch_assoc($rs_res)):
+                $rs_id   = $rs['id'];
+                $rs_name = $rs['nama'];
+                $foto_src = (!empty($rs['foto']) && file_exists("uploads/stok/" . $rs['foto']))
+                            ? "uploads/stok/" . htmlspecialchars($rs['foto'])
+                            : null;
+
+                // Ambil semua stok golongan untuk RS ini (termasuk golongan kustom)
+                $stok_rows = [];
+                $sq = mysqli_query($con, "SELECT id, golongan, jumlah FROM stokdarah WHERE rs_id=$rs_id ORDER BY id ASC");
+                while ($sr = mysqli_fetch_assoc($sq)) {
+                    $stok_rows[] = $sr;
+                }
+            ?>
+
+            <div class="rs-card">
+
+                <!-- ── Form: simpan stok + foto ── -->
+                <form method="post" action="admin-panel1.php" enctype="multipart/form-data">
+                    <input type="hidden" name="stok_id" value="<?php echo $rs_id; ?>">
+                    <div class="rs-layout">
+
+                        <!-- Foto kiri -->
+                        <div class="rs-foto-col">
+                            <div class="rs-foto-img">
+                                <?php if ($foto_src): ?>
+                                    <img src="<?php echo $foto_src; ?>" alt="<?php echo htmlspecialchars($rs_name); ?>">
+                                <?php else: ?>
+                                    <div class="rs-foto-empty">
+                                        <i class="fas fa-hospital-alt"></i>
+                                        <span>Belum ada foto</span>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="rs-foto-actions">
+                                <label class="file-label" for="foto_<?php echo $rs_id; ?>">
+                                    <i class="fas fa-camera"></i>
+                                    <span class="file-label-text" id="lbl-<?php echo $rs_id; ?>">Pilih foto...</span>
+                                    <input type="file" name="foto" id="foto_<?php echo $rs_id; ?>"
+                                           accept="image/*" style="display:none"
+                                           onchange="document.getElementById('lbl-<?php echo $rs_id; ?>').textContent=this.files[0].name">
+                                </label>
+                                <button type="submit" name="stok_update" class="btn btn-primary btn-sm">
+                                    <i class="fas fa-save"></i> Simpan
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Grid golongan darah kanan -->
+                        <div class="rs-darah-col">
+                            <div class="rs-header">
+                                <div class="rs-header-left">
+                                    <i class="fas fa-hospital" style="color:var(--accent);font-size:13px;"></i>
+                                    <span class="rs-name"><?php echo htmlspecialchars($rs_name); ?></span>
+                                </div>
+                            </div>
+                            <div class="rs-blood-grid">
+                                <?php foreach ($stok_rows as $sr):
+                                    $stok_id_item = $sr['id'];
+                                    $gol   = $sr['golongan'];
+                                    $jumlah = $sr['jumlah'];
+                                    $stc = $jumlah==0 ? 'badge-red' : ($jumlah<10 ? 'badge-amber' : 'badge-green');
+                                    $stt = $jumlah==0 ? 'Habis'     : ($jumlah<10 ? 'Tipis'       : 'Aman');
+                                ?>
+                                <div class="blood-cell">
+                                    <!-- Tombol hapus golongan (muncul saat hover) -->
+                                    <button type="button"
+                                            class="blood-cell-del"
+                                            title="Hapus golongan <?php echo $gol; ?>"
+                                            onclick="hapusGolongan(<?php echo $stok_id_item; ?>,'<?php echo htmlspecialchars($gol); ?>')">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                    <div class="blood-type"><?php echo htmlspecialchars($gol); ?></div>
+                                    <input type="number"
+                                           name="jumlah[<?php echo $stok_id_item; ?>]"
+                                           class="blood-input"
+                                           value="<?php echo $jumlah; ?>"
+                                           min="0"
+                                           oninput="updateBadge(this)">
+                                    <div class="blood-unit">
+                                        <span class="badge <?php echo $stc; ?>"><?php echo $stt; ?></span>
+                                    </div>
+                                </div>
+                                <?php endforeach; ?>
+
+                                <!-- Tombol + Golongan Darah -->
+                                <div class="blood-cell" style="display:flex;align-items:center;justify-content:center;cursor:pointer;border-style:dashed;background:transparent;transition:all .18s;"
+                                     onclick="openTambahGolongan(<?php echo $rs_id; ?>,'<?php echo htmlspecialchars($rs_name); ?>')"
+                                     onmouseenter="this.style.borderColor='var(--accent)';this.style.background='var(--accent-s)'"
+                                     onmouseleave="this.style.borderColor='';this.style.background='transparent'">
+                                    <div style="text-align:center;color:var(--muted);pointer-events:none;">
+                                        <i class="fas fa-plus" style="font-size:18px;display:block;margin-bottom:6px;"></i>
+                                        <span style="font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;">Golongan</span>
+                                    </div>
+                                </div>
+
+                            </div><!-- /rs-blood-grid -->
+                        </div>
+
+                    </div><!-- /rs-layout -->
+                </form>
+
+                <!-- ── Footer: hapus foto + hapus RS ── -->
+                <div class="rs-card-footer">
+                    <div class="rs-footer-left">
+                        <?php if ($foto_src): ?>
+                        <form method="post" action="admin-panel1.php" style="margin:0;">
+                            <input type="hidden" name="rs_id" value="<?php echo $rs_id; ?>">
+                            <input type="hidden" name="hapus_foto_rs" value="1">
+                            <button type="submit" class="btn btn-ghost btn-sm"
+                                    onclick="return confirm('Hapus foto rumah sakit ini?')">
+                                <i class="fas fa-image"></i> Hapus Foto
+                            </button>
+                        </form>
                         <?php else: ?>
-                            <i class="fas fa-hospital" style="font-size:40px;color:var(--border);"></i>
+                            <span style="font-size:12px;color:var(--muted);padding:7px 0;">Belum ada foto terpasang</span>
                         <?php endif; ?>
                     </div>
-                    <div class="rs-body">
-                        <div class="rs-nama"><?= htmlspecialchars($r['nama']) ?></div>
-                        <div class="rs-info"><i class="fas fa-map-marker-alt" style="margin-right:4px;"></i><?= htmlspecialchars($r['alamat'] ?: '-') ?></div>
-                        <div class="rs-info"><i class="fas fa-phone" style="margin-right:4px;"></i><?= htmlspecialchars($r['telepon'] ?: '-') ?></div>
-                        <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
-                            <span style="font-size:12px;color:var(--muted);">Total Stok</span>
-                            <span style="font-family:'Syne',sans-serif;font-size:16px;font-weight:700;color:var(--accent2);"><?= $ts ?> <span style="font-size:11px;font-weight:400;color:var(--muted);">kantong</span></span>
-                        </div>
+                    <div class="rs-footer-right">
+                        <form method="post" action="admin-panel1.php" style="margin:0;">
+                            <input type="hidden" name="rs_id" value="<?php echo $rs_id; ?>">
+                            <button type="submit" name="hapus_rs" class="btn btn-danger btn-sm"
+                                    onclick="return confirm('Hapus rumah sakit <?php echo htmlspecialchars(addslashes($rs_name)); ?> dan semua datanya?')">
+                                <i class="fas fa-trash"></i> Hapus RS
+                            </button>
+                        </form>
                     </div>
                 </div>
-                <?php endwhile; ?>
-                <?php if (!$has_rs): ?>
-                <div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--muted);">
-                    <i class="fas fa-hospital" style="font-size:40px;opacity:.2;margin-bottom:12px;display:block;"></i>
-                    Belum ada rumah sakit. Klik "Tambah Rumah Sakit" untuk memulai.
-                </div>
-                <?php endif; ?>
-            </div>
 
-            <!-- Modal Tambah RS -->
-            <div class="modal-overlay" id="addRsModal">
-                <div class="modal-box">
-                    <div class="modal-title">
-                        Tambah Rumah Sakit
-                        <button class="modal-close" onclick="document.getElementById('addRsModal').classList.remove('open')"><i class="fas fa-times"></i></button>
-                    </div>
-                    <form method="post" action="admin-panel1.php" enctype="multipart/form-data">
-                        <div class="form-group">
-                            <label>Nama Rumah Sakit</label>
-                            <input type="text" name="rs_nama" placeholder="Contoh: RS Umum Semarang" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Alamat</label>
-                            <input type="text" name="rs_alamat" placeholder="Jl. ...">
-                        </div>
-                        <div class="form-group">
-                            <label>Telepon</label>
-                            <input type="text" name="rs_telepon" placeholder="024-xxxxxxx">
-                        </div>
-                        <div class="form-group">
-                            <label>Foto Rumah Sakit</label>
-                            <label style="display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;cursor:pointer;">
-                                <i class="fas fa-camera" style="color:var(--muted);"></i>
-                                <span style="font-size:13px;color:var(--muted);" id="add-foto-lbl">Pilih foto...</span>
-                                <input type="file" name="rs_foto" accept="image/*" style="display:none;"
-                                    onchange="document.getElementById('add-foto-lbl').textContent=this.files[0].name">
-                            </label>
-                        </div>
-                        <button type="submit" name="rs_tambah" class="btn btn-primary" style="width:100%;">
-                            <i class="fas fa-plus" style="margin-right:6px;"></i>Tambah Rumah Sakit
-                        </button>
-                    </form>
-                </div>
-            </div>
+            </div><!-- /rs-card -->
+            <?php endwhile; ?>
+            </div><!-- /rs-list -->
+        </div><!-- /tab-stok -->
 
+<!-- ══════════════════════════════════════════
+     UMPAN BALIK
+══════════════════════════════════════════ -->
+<div class="tab-pane<?php echo $active_tab==='feedback'?' active':''; ?>" id="tab-feedback">
+    <div class="section-header">
+        <div class="section-title" style="margin-bottom:0">Umpan Balik Pelanggan</div>
+        <div style="font-size:12px;color:var(--muted);">
+            <?php
+            $total_fb = mysqli_num_rows(mysqli_query($con, "SELECT id FROM feedback"));
+            echo $total_fb . ' pesan masuk';
+            ?>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:50px">#</th>
+                    <th>Pesan</th>
+                    <th style="width:180px">Waktu</th>
+                    <th style="width:80px">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php
+            $q = mysqli_query($con, "SELECT * FROM feedback ORDER BY created_at DESC");
+            if ($q && mysqli_num_rows($q) > 0):
+                $no = 1;
+                while ($row = mysqli_fetch_assoc($q)):
+            ?>
+                <tr>
+                    <td style="color:var(--muted);font-family:'Space Mono',monospace;font-size:12px;">
+                        <?php echo $no++; ?>
+                    </td>
+                    <td class="td-msg"><?php echo htmlspecialchars($row['pesan']); ?></td>
+                    <td style="color:var(--muted);font-size:12px;font-family:'Space Mono',monospace;">
+                        <?php echo date('d M Y, H:i', strtotime($row['created_at'])); ?>
+                    </td>
+                    <td>
+                        <form method="post" action="admin-panel1.php" style="margin:0;">
+                            <input type="hidden" name="hapus_feedback" value="<?php echo $row['id']; ?>">
+                            <button type="submit" class="btn btn-danger btn-sm"
+                                    onclick="return confirm('Hapus feedback ini?')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            <?php
+                endwhile;
+            else:
+            ?>
+                <tr>
+                    <td colspan="4" class="empty-state">
+                        <i class="fas fa-inbox"></i>
+                        Belum ada umpan balik dari pelanggan
+                    </td>
+                </tr>
             <?php endif; ?>
-        </div>
+            </tbody>
+        </table>
+    </div>
+</div>
+        <!-- MODAL: TAMBAH RUMAH SAKIT -->
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-tambah-rs">
+    <div class="modal">
+        <button class="modal-close" onclick="closeModal('modal-tambah-rs')">
+            <i class="fas fa-times"></i>
+        </button>
+        <div class="modal-title">Tambah Rumah Sakit</div>
+        <form method="post" action="admin-panel1.php">
+            <div class="form-group">
+                <label class="form-label">Nama Rumah Sakit <span style="color:var(--accent)">*</span></label>
+                <input type="text" name="rs_nama" class="form-input" placeholder="Contoh: RSUP Dr. Kariadi" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Alamat</label>
+                <input type="text" name="rs_alamat" class="form-input" placeholder="Jl. ...">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Telepon</label>
+                <input type="text" name="rs_telepon" class="form-input" placeholder="024-...">
+            </div>
+            <div style="background:var(--card2);border:1px solid var(--border2);border-radius:10px;padding:12px 16px;margin-bottom:4px;">
+                <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px;">
+                    <i class="fas fa-info-circle" style="margin-right:4px;"></i> Info
+                </div>
+                <div style="font-size:12px;color:var(--muted);line-height:1.6;">
+                    Setelah rumah sakit ditambahkan, 8 golongan darah standar (A+, A–, B+, B–, AB+, AB–, O+, O–) akan otomatis dibuat dengan jumlah 0.
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('modal-tambah-rs')">Batal</button>
+                <button type="submit" name="tambah_rs" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Tambah RS
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
-        <!-- ========== KELOLA STOK (DOKTER) ========== -->
-        <div class="tab-pane <?= $active_tab=='kelola'?'active':'' ?>" id="tab-kelola">
-            <div class="section-title">Tambah Dokter</div>
-            <div class="form-card">
-                <form method="post" action="admin-panel1.php">
-                    <div class="form-group"><label>Nama Dokter</label><input type="text" name="doctor" placeholder="Nama dokter" required></div>
-                    <div class="form-group">
-                        <label>Spesialisasi</label>
-                        <select name="special" required>
-                            <option value="" disabled selected>Pilih Spesialisasi</option>
-                            <option>General</option><option>Cardiologist</option><option>Neurologist</option><option>Pediatrician</option>
-                        </select>
-                    </div>
-                    <div class="form-group"><label>Email</label><input type="email" name="demail" placeholder="email@contoh.com" required></div>
-                    <div class="form-group"><label>Password</label><input type="password" name="dpassword" id="dpassword" onkeyup="checkPass()" placeholder="••••••••" required></div>
-                    <div class="form-group">
-                        <label>Konfirmasi Password</label>
-                        <input type="password" name="cdpassword" id="cdpassword" onkeyup="checkPass()" placeholder="••••••••" required>
-                        <div class="pw-match" id="pw-msg"></div>
-                    </div>
-                    <div class="form-group"><label>Biaya Konsultasi</label><input type="text" name="docFees" placeholder="150000" required></div>
-                    <button type="submit" name="docsub" class="btn btn-primary"><i class="fas fa-plus" style="margin-right:6px;"></i>Tambah Dokter</button>
-                </form>
-            </div>
-            <br>
-            <div class="section-title">Hapus Dokter</div>
-            <div class="form-card">
-                <form method="post" action="admin-panel1.php">
-                    <div class="form-group"><label>Email Dokter</label><input type="email" name="demail" placeholder="email@dokter.com" required></div>
-                    <button type="submit" name="docsub1" class="btn btn-danger" onclick="return confirm('Yakin ingin menghapus dokter ini?')">
-                        <i class="fas fa-trash" style="margin-right:6px;"></i>Hapus Dokter
-                    </button>
-                </form>
-            </div>
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: TAMBAH GOLONGAN DARAH
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-tambah-golongan">
+    <div class="modal">
+        <button class="modal-close" onclick="closeModal('modal-tambah-golongan')">
+            <i class="fas fa-times"></i>
+        </button>
+        <div class="modal-title">Tambah Golongan Darah</div>
+        <div style="font-size:13px;color:var(--muted);margin-bottom:20px;">
+            Rumah sakit: <strong style="color:var(--text)" id="modal-gol-rs-name">–</strong>
         </div>
-
-        <!-- ========== UMPAN BALIK ========== -->
-        <div class="tab-pane <?= $active_tab=='feedback'?'active':'' ?>" id="tab-feedback">
-            <div class="section-title">Umpan Balik</div>
-            <div class="search-bar">
-                <form method="post" action="messearch.php" style="display:flex;gap:10px;width:100%">
-                    <input type="text" name="mes_contact" placeholder="Cari berdasarkan kontak...">
-                    <button type="submit" name="mes_search_submit" class="btn btn-primary">Cari</button>
-                </form>
+        <form method="post" action="admin-panel1.php">
+            <input type="hidden" name="rs_id" id="modal-gol-rs-id" value="">
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Golongan Darah <span style="color:var(--accent)">*</span></label>
+                    <select name="golongan_baru" class="form-select" required>
+                        <option value="" disabled selected>Pilih...</option>
+                        <optgroup label="Standar">
+                            <option value="A+">A+</option>
+                            <option value="A-">A-</option>
+                            <option value="B+">B+</option>
+                            <option value="B-">B-</option>
+                            <option value="AB+">AB+</option>
+                            <option value="AB-">AB-</option>
+                            <option value="O+">O+</option>
+                            <option value="O-">O-</option>
+                        </optgroup>
+                        <optgroup label="Kustom">
+                            <option value="custom">— Ketik sendiri —</option>
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Jumlah Awal (Kantong)</label>
+                    <input type="number" name="jumlah_baru" class="form-input" value="0" min="0" placeholder="0">
+                </div>
             </div>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>Nama</th><th>Email</th><th>Kontak</th><th>Pesan</th></tr></thead>
-                    <tbody>
-                        <?php
-                        $q = mysqli_query($con, "SELECT * FROM contact");
-                        if (mysqli_num_rows($q) > 0) {
-                            while ($row = mysqli_fetch_array($q)) {
-                                echo "<tr><td>{$row['name']}</td><td>{$row['email']}</td><td>{$row['contact']}</td><td>{$row['message']}</td></tr>";
-                            }
-                        } else {
-                            echo "<tr><td colspan='4' style='text-align:center;color:var(--muted);padding:32px;'>Belum ada umpan balik</td></tr>";
-                        }
-                        ?>
-                    </tbody>
-                </table>
+            <div class="form-group" id="custom-gol-wrap" style="display:none;">
+                <label class="form-label">Nama Golongan Kustom</label>
+                <input type="text" id="custom-gol-input" class="form-input" placeholder="Contoh: Bombay, A2, dsb." maxlength="10">
             </div>
-        </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('modal-tambah-golongan')">Batal</button>
+                <button type="submit" name="tambah_golongan" class="btn btn-primary" onclick="return handleTambahGol(this)">
+                    <i class="fas fa-plus"></i> Tambah
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
-    </div><!-- /content -->
-</div><!-- /main -->
+<!-- Form tersembunyi untuk hapus golongan -->
+<form method="post" action="admin-panel1.php" id="form-hapus-golongan" style="display:none;">
+    <input type="hidden" name="stok_id"       id="hg-stok-id"  value="">
+    <input type="hidden" name="hapus_golongan" value="1">
+</form>
+
 
 <script>
-function checkPass() {
-    const p1 = document.getElementById('dpassword').value;
-    const p2 = document.getElementById('cdpassword').value;
-    const msg = document.getElementById('pw-msg');
-    if (!p2) { msg.textContent=''; return; }
-    if (p1===p2) { msg.style.color='#34d399'; msg.textContent='✓ Password cocok'; }
-    else { msg.style.color='#fc8181'; msg.textContent='✗ Password tidak cocok'; }
+/* ── Tab switching ─────────────────────────────────── */
+function showTab(name, el) {
+    var panes = document.querySelectorAll('.tab-pane');
+    for (var i = 0; i < panes.length; i++) panes[i].classList.remove('active');
+    var navs = document.querySelectorAll('.nav-item');
+    for (var i = 0; i < navs.length; i++) navs[i].classList.remove('active');
+    var pane = document.getElementById('tab-' + name);
+    if (pane) pane.classList.add('active');
+    el.classList.add('active');
+    var titles = { dashboard:'Dashboard', stok:'Kelola Stok Darah', feedback:'Umpan Balik' };
+    var t = document.getElementById('topbar-title');
+    if (t) t.textContent = titles[name] || '';
 }
-// Close modal on overlay click
-document.querySelectorAll('.modal-overlay').forEach(m => {
-    m.addEventListener('click', e => { if(e.target===m) m.classList.remove('open'); });
+
+/* ── Modal ─────────────────────────────────────────── */
+function openModal(id) {
+    var m = document.getElementById(id);
+    if (m) m.classList.add('open');
+}
+function closeModal(id) {
+    var m = document.getElementById(id);
+    if (m) m.classList.remove('open');
+}
+// Tutup modal klik di luar
+document.addEventListener('click', function(e) {
+    if (e.target.classList.contains('modal-overlay')) {
+        e.target.classList.remove('open');
+    }
 });
+
+/* ── Tambah Golongan ───────────────────────────────── */
+function openTambahGolongan(rsId, rsName) {
+    document.getElementById('modal-gol-rs-id').value   = rsId;
+    document.getElementById('modal-gol-rs-name').textContent = rsName;
+    // Reset form
+    var sel = document.querySelector('#modal-tambah-golongan select[name="golongan_baru"]');
+    if (sel) sel.value = '';
+    document.getElementById('custom-gol-wrap').style.display = 'none';
+    var ci = document.getElementById('custom-gol-input');
+    if (ci) ci.value = '';
+    openModal('modal-tambah-golongan');
+}
+
+// Tampilkan input kustom saat pilih "Ketik sendiri"
+var golSelect = document.querySelector('#modal-tambah-golongan select[name="golongan_baru"]');
+if (golSelect) {
+    golSelect.addEventListener('change', function() {
+        var wrap = document.getElementById('custom-gol-wrap');
+        wrap.style.display = this.value === 'custom' ? 'block' : 'none';
+    });
+}
+
+// Sebelum submit: ganti value select jika custom
+function handleTambahGol(btn) {
+    var sel = document.querySelector('#modal-tambah-golongan select[name="golongan_baru"]');
+    if (sel && sel.value === 'custom') {
+        var ci = document.getElementById('custom-gol-input');
+        if (!ci || ci.value.trim() === '') {
+            alert('Masukkan nama golongan kustom!');
+            return false;
+        }
+        sel.innerHTML += '<option value="' + ci.value.trim() + '" selected>' + ci.value.trim() + '</option>';
+        sel.value = ci.value.trim();
+    }
+    return true;
+}
+
+/* ── Hapus Golongan ────────────────────────────────── */
+function hapusGolongan(stokId, namaGol) {
+    if (confirm('Hapus golongan darah ' + namaGol + ' dari RS ini?')) {
+        document.getElementById('hg-stok-id').value = stokId;
+        document.getElementById('form-hapus-golongan').submit();
+    }
+}
+
+/* ── Live badge ────────────────────────────────────── */
+function updateBadge(input) {
+    var val  = parseInt(input.value) || 0;
+    var cell = input.closest ? input.closest('.blood-cell') : null;
+    if (!cell) return;
+    var badge = cell.querySelector('.badge');
+    if (!badge) return;
+    badge.className = 'badge';
+    if (val === 0)       { badge.classList.add('badge-red');   badge.textContent = 'Habis'; }
+    else if (val < 10)   { badge.classList.add('badge-amber'); badge.textContent = 'Tipis'; }
+    else                 { badge.classList.add('badge-green'); badge.textContent = 'Aman';  }
+}
 </script>
 
-<script src="https://code.jquery.com/jquery-3.2.1.slim.min.js"></script>
-<script src="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0-beta/js/bootstrap.min.js"></script>
 </body>
 </html>
