@@ -258,9 +258,6 @@ $selected_rs = isset($_GET['rs']) ? intval($_GET['rs']) : 0;
         <a class="nav-item <?= $active_tab=='stok'?'active':'' ?>" href="admin-panel1.php?tab=stok">
             <i class="nav-icon fas fa-tint"></i> Stok Darah
         </a>
-        <a class="nav-item <?= $active_tab=='darurat'?'active':'' ?>" href="admin-panel1.php?tab=darurat">
-            <i class="nav-icon fas fa-ambulance"></i> Permintaan Darurat
-        </a>
         <a class="nav-item <?= $active_tab=='kelola'?'active':'' ?>" href="admin-panel1.php?tab=kelola">
             <i class="nav-icon fas fa-cog"></i> Kelola Stok
         </a>
@@ -280,7 +277,7 @@ $selected_rs = isset($_GET['rs']) ? intval($_GET['rs']) : 0;
     <div class="topbar">
         <div class="page-title">
             <?php
-            $titles = ['dashboard'=>'Dashboard','dokter'=>'Dokter','stok'=>'Stok Darah','darurat'=>'Permintaan Darurat','kelola'=>'Kelola Stok','feedback'=>'Umpan Balik'];
+            $titles = ['dashboard'=>'Dashboard','dokter'=>'Dokter','stok'=>'Stok Darah'=>'kelola'=>'Kelola Stok','feedback'=>'Umpan Balik'];
             echo $titles[$active_tab] ?? 'Dashboard';
             ?>
         </div>
@@ -552,19 +549,6 @@ $selected_rs = isset($_GET['rs']) ? intval($_GET['rs']) : 0;
             </div>
 
             <?php endif; ?>
-        </div>
-
-        <!-- ========== PERMINTAAN DARURAT ========== -->
-        <div class="tab-pane <?= $active_tab=='darurat'?'active':'' ?>" id="tab-darurat">
-            <div class="section-title">Permintaan Darurat</div>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th>ID Pasien</th><th>Nama</th><th>Golongan Darah</th><th>Jumlah</th><th>Status</th></tr></thead>
-                    <tbody>
-                        <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:32px;">Belum ada permintaan darurat</td></tr>
-                    </tbody>
-                </table>
-            </div>
         </div>
 
         <!-- ========== KELOLA STOK (DOKTER) ========== -->
