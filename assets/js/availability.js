@@ -1,96 +1,176 @@
+// ── Config ──────────────────────────────────────────────────
+const API_URL = 'blood_avaibility.php'; // sudah ada di folder pages/
+
+// ── State ────────────────────────────────────────────────────
+let hospitals    = [];
 let currentSlide = 0;
-let slidesData = [];
 
-// Path API - sesuaikan dengan lokasi file
-const API_URL = 'pages/blood_availability.php';
+// ── Fetch data dari API (DB Admin) ───────────────────────────
+async function loadData() {
+    try {
+        const res  = await fetch(API_URL);
+        const data = await res.json();
 
+        if (data.error) {
+            showError(data.error);
+            return;
+        }
 
-function loadSlides() {
-  $.getJSON(API_URL)
-    .done(function (data) {
-      slidesData = data;
-      renderSlides();
-      showSlide(0);
-      updateNavButtons();
-    })
-    .fail(function () {
-      // Fallback ke JSON statis kalau API gagal
-      $.getJSON('../assets/data/bloodAvailability.json')
-        .done(function (data) {
-          slidesData = data;
-          renderSlides();
-          showSlide(0);
-          updateNavButtons();
-        })
-        .fail(function () {
-          $("#slides-container").html("<p style='padding:20px;color:#A0182E;'>Gagal memuat data ketersediaan darah.</p>");
-        });
+        hospitals = data;
+        renderSlides();
+        showSlide(0);
+        updateLastUpdate();
+
+    } catch (err) {
+        console.warn('API gagal:', err);
+        showError('Gagal memuat data. Pastikan server berjalan.');
+    }
+}
+
+// ── Render semua slide ────────────────────────────────────────
+function renderSlides() {
+    const container = document.getElementById('slides-container');
+    container.innerHTML = '';
+
+    hospitals.forEach((rs, index) => {
+        const slide = document.createElement('div');
+        slide.className = 'slide' + (index === 0 ? ' active' : '');
+        slide.id = 'slide-' + index;
+
+        // Gambar RS
+        const gambarHTML = rs.gambar
+            ? `<div class="image-container">
+                   <img src="../${rs.gambar}" alt="${rs.nama}"
+                        onerror="this.parentElement.innerHTML='<div class=rs-foto-kosong><i class=bi bi-hospital></i></div>'">
+               </div>`
+            : `<div class="image-container rs-foto-kosong">
+                   <i class="bi bi-hospital" style="font-size:48px;color:#A0182E;"></i>
+               </div>`;
+
+        // Grid stok darah
+        const golonganOrder = ['A+','A-','B+','B-','AB+','AB-','O+','O-'];
+        const stokHTML = golonganOrder.map(gol => {
+            const jumlah = rs.stok[gol] !== undefined ? rs.stok[gol] : '-';
+            const status = getStatus(jumlah);
+            return `
+                <div class="stock-card ${status.class}">
+                    <div>${gol}</div>
+                    <div style="font-size:1.4rem;">${jumlah}</div>
+                    <small>${status.label}</small>
+                </div>`;
+        }).join('');
+
+        // Golongan kustom di luar 8 standar
+        const customStok = Object.keys(rs.stok)
+            .filter(g => !golonganOrder.includes(g))
+            .map(gol => {
+                const jumlah = rs.stok[gol];
+                const status = getStatus(jumlah);
+                return `
+                    <div class="stock-card ${status.class}">
+                        <div>${gol}</div>
+                        <div style="font-size:1.4rem;">${jumlah}</div>
+                        <small>${status.label}</small>
+                    </div>`;
+            }).join('');
+
+        slide.innerHTML = `
+            <div class="hospital">
+                <div>
+                    ${gambarHTML}
+                    <div style="margin-top:12px;">
+                        <strong style="color:#A0182E;font-size:1rem;">${rs.nama}</strong><br>
+                        <span style="font-size:0.85rem;color:#555;">
+                            <i class="bi bi-telephone"></i> ${rs.kontak || '-'}
+                        </span><br>
+                        <span style="font-size:0.85rem;color:#555;">
+                            <i class="bi bi-geo-alt"></i> ${rs.alamat || '-'}
+                        </span>
+                    </div>
+                </div>
+                <div class="stocks">
+                    ${stokHTML}
+                    ${customStok}
+                </div>
+            </div>`;
+
+        container.appendChild(slide);
+    });
+
+    renderDots();
+}
+
+// ── Dots navigasi ─────────────────────────────────────────────
+function renderDots() {
+    const oldDots = document.getElementById('dots-container');
+    if (oldDots) oldDots.remove();
+    if (hospitals.length <= 1) return;
+
+    const dotsWrap = document.createElement('div');
+    dotsWrap.id = 'dots-container';
+    dotsWrap.style.cssText = 'text-align:center;margin-top:12px;';
+
+    hospitals.forEach((_, i) => {
+        const dot = document.createElement('span');
+        dot.style.cssText = `
+            display:inline-block;width:10px;height:10px;border-radius:50%;
+            background:${i === 0 ? '#A0182E' : '#F7A9A2'};
+            margin:0 5px;cursor:pointer;transition:background .2s;`;
+        dot.onclick = () => showSlide(i);
+        dot.id = 'dot-' + i;
+        dotsWrap.appendChild(dot);
+    });
+
+    document.querySelector('.nav-controls').before(dotsWrap);
+}
+
+// ── Navigasi slide ────────────────────────────────────────────
+function showSlide(index) {
+    const slides = document.querySelectorAll('.slide');
+    slides.forEach(s => s.classList.remove('active'));
+    currentSlide = (index + hospitals.length) % hospitals.length;
+    const target = document.getElementById('slide-' + currentSlide);
+    if (target) target.classList.add('active');
+
+    document.querySelectorAll('#dots-container span').forEach((d, i) => {
+        d.style.background = i === currentSlide ? '#A0182E' : '#F7A9A2';
     });
 }
 
-function renderSlides() {
-  const $container = $("#slides-container");
-  $container.empty();
+function prevSlide() { showSlide(currentSlide - 1); }
+function nextSlide() { showSlide(currentSlide + 1); }
 
-  $.each(slidesData, function (index, rs) {
-    const stocksHtml = $.map(rs.stok, function (jumlah, gol) {
-      const warna = jumlah === 0 ? '#c1121f' : jumlah <= 5 ? '#f77f00' : '#2a9d8f';
-      return `<div class="stock-card" style="background:${warna};">${gol}<br>${jumlah}<small>kantong</small></div>`;
-    }).join("");
+// Auto-slide setiap 5 detik
+setInterval(nextSlide, 5000);
 
-    const slide = `
-      <div class="slide">
-        <h2>${rs.nama}</h2>
-        <div class="hospital">
-          <div class="image-container">
-            <img src="${rs.gambar}" alt="${rs.nama}">
-            <a href="${rs.kontak}" class="btn btn-contact">Hubungi RS</a>
-          </div>
-          <div class="stocks">
-            ${stocksHtml}
-          </div>
-        </div>
-      </div>
-    `;
-    $container.append(slide);
-  });
-
-  if (slidesData.length > 0) {
-    $("#lastUpdate").text("Terakhir diperbarui " + slidesData[0].update);
-  }
+// ── Status stok ───────────────────────────────────────────────
+function getStatus(jumlah) {
+    if (jumlah === '-' || jumlah === undefined) return { class: '',      label: 'N/A'      };
+    if (jumlah === 0)                           return { class: 'empty', label: 'Habis'    };
+    if (jumlah < 10)                            return { class: 'low',   label: 'Tipis'    };
+                                                return { class: '',      label: 'Tersedia' };
 }
 
-function showSlide(index) {
-  if (index >= 0 && index < slidesData.length) {
-    currentSlide = index;
-    $(".slide").removeClass("active").eq(index).addClass("active");
-    if (slidesData[index]) {
-      $("#lastUpdate").text("Terakhir diperbarui " + slidesData[index].update);
-    }
-    updateNavButtons();
-  }
+// ── Last update ───────────────────────────────────────────────
+function updateLastUpdate() {
+    const el = document.getElementById('lastUpdate');
+    if (!el) return;
+    const now = new Date();
+    el.textContent = 'Terakhir diperbarui: ' + now.toLocaleString('id-ID', {
+        day:'numeric', month:'long', year:'numeric',
+        hour:'2-digit', minute:'2-digit'
+    });
 }
 
-function updateNavButtons() {
-  const prevButton = $(".carousel-btn[onclick='prevSlide()']");
-  const nextButton = $(".carousel-btn[onclick='nextSlide()']");
-
-  prevButton.prop("disabled", currentSlide === 0)
-    .css({ opacity: currentSlide === 0 ? "0.7" : "1", cursor: currentSlide === 0 ? "not-allowed" : "pointer" });
-
-  const atEnd = currentSlide === slidesData.length - 1;
-  nextButton.prop("disabled", atEnd)
-    .css({ opacity: atEnd ? "0.7" : "1", cursor: atEnd ? "not-allowed" : "pointer" });
+// ── Error state ───────────────────────────────────────────────
+function showError(msg) {
+    const container = document.getElementById('slides-container');
+    container.innerHTML = `
+        <div style="text-align:center;padding:60px 20px;color:#A0182E;">
+            <i class="bi bi-exclamation-triangle" style="font-size:48px;display:block;margin-bottom:16px;"></i>
+            <p>${msg}</p>
+        </div>`;
 }
 
-function nextSlide() {
-  if (currentSlide < slidesData.length - 1) showSlide(currentSlide + 1);
-}
-
-function prevSlide() {
-  if (currentSlide > 0) showSlide(currentSlide - 1);
-}
-
-$(document).ready(function () {
-  loadSlides();
-});
+// ── Init ──────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', loadData);

@@ -157,4 +157,32 @@
   .stocks {
     grid-template-columns: repeat(2, 1fr);
   }
+
+  /* ── Status stok darah ──────────────────────────────────── */
+.stock-card.low {
+  background: #c8860a;
+  border-color: #7a5200;
+}
+.stock-card.low small {
+  color: #ffe599;
+}
+
+.stock-card.empty {
+  background: #7a0000;
+  border-color: #4a0000;
+}
+.stock-card.empty small {
+  color: #ffd6d6;
+}
+
+/* Placeholder foto RS belum ada */
+.rs-foto-kosong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rose-color);
+  height: 220px;
+  border-radius: 20px;
+  border: 2px solid var(--nectar-color);
+}
 }

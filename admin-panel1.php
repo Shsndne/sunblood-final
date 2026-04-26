@@ -107,6 +107,13 @@ if (isset($_POST['hapus_foto_rs'])) {
     exit;
 }
 
+// ── HAPUS FEEDBACK ──────────────────────────────────────────
+if (isset($_POST['hapus_feedback'])) {
+    $fb_id = intval($_POST['hapus_feedback']);
+    mysqli_query($con, "DELETE FROM feedback WHERE id=$fb_id");
+    echo "<script>alert('Feedback berhasil dihapus!'); window.location.href='admin-panel1.php?tab=feedback';</script>";
+    exit;
+}
 // ── HITUNG STATS ────────────────────────────────────────────
 $total_rs   = mysqli_num_rows(mysqli_query($con, "SELECT id FROM rumahsakit"));
 $res_stok   = mysqli_query($con, "SELECT SUM(jumlah) as total FROM stokdarah");
@@ -637,88 +644,70 @@ $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'dashboard';
         </div><!-- /tab-stok -->
 
         <!-- ══════════════════════════════════════════
-             UMPAN BALIK
-        ══════════════════════════════════════════ -->
-        <div class="tab-pane<?php echo $active_tab==='feedback'?' active':''; ?>" id="tab-feedback">
-            <div class="section-title">Umpan Balik</div>
-            <div class="table-wrap">
-                <table>
-                    <thead>
-                        <tr>
-                            <th style="width:160px">Nama</th>
-                            <th style="width:220px">Email</th>
-                            <th>Pesan</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    <?php
-                    $q = mysqli_query($con, "SELECT * FROM contact ORDER BY name ASC");
-                    if (mysqli_num_rows($q) > 0) {
-                        while ($row = mysqli_fetch_array($q)) {
-                            echo "<tr>
-                                <td>".htmlspecialchars($row['name'])."</td>
-                                <td style='color:var(--muted);'>".htmlspecialchars($row['email'])."</td>
-                                <td class='td-msg'>".htmlspecialchars($row['message'])."</td>
-                            </tr>";
-                        }
-                    } else {
-                        echo "<tr><td colspan='3' class='empty-state'>
-                                <i class='fas fa-inbox'></i>
-                                Belum ada umpan balik
-                              </td></tr>";
-                    }
-                    ?>
-                    </tbody>
-                </table>
-            </div>
+<!-- ══════════════════════════════════════════
+     UMPAN BALIK
+══════════════════════════════════════════ -->
+<div class="tab-pane<?php echo $active_tab==='feedback'?' active':''; ?>" id="tab-feedback">
+    <div class="section-header">
+        <div class="section-title" style="margin-bottom:0">Umpan Balik Pelanggan</div>
+        <div style="font-size:12px;color:var(--muted);">
+            <?php
+            $total_fb = mysqli_num_rows(mysqli_query($con, "SELECT id FROM feedback"));
+            echo $total_fb . ' pesan masuk';
+            ?>
         </div>
-
-    </div><!-- /content -->
-</div><!-- /main -->
-
-
-<!-- ═══════════════════════════════════════════════════════
-     MODAL: TAMBAH RUMAH SAKIT
-═══════════════════════════════════════════════════════ -->
-<div class="modal-overlay" id="modal-tambah-rs">
-    <div class="modal">
-        <button class="modal-close" onclick="closeModal('modal-tambah-rs')">
-            <i class="fas fa-times"></i>
-        </button>
-        <div class="modal-title">Tambah Rumah Sakit</div>
-        <form method="post" action="admin-panel1.php">
-            <div class="form-group">
-                <label class="form-label">Nama Rumah Sakit <span style="color:var(--accent)">*</span></label>
-                <input type="text" name="rs_nama" class="form-input" placeholder="Contoh: RSUP Dr. Kariadi" required>
-            </div>
-            <div class="form-group">
-                <label class="form-label">Alamat</label>
-                <input type="text" name="rs_alamat" class="form-input" placeholder="Jl. ...">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Telepon</label>
-                <input type="text" name="rs_telepon" class="form-input" placeholder="024-...">
-            </div>
-            <div style="background:var(--card2);border:1px solid var(--border2);border-radius:10px;padding:12px 16px;margin-bottom:4px;">
-                <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px;">
-                    <i class="fas fa-info-circle" style="margin-right:4px;"></i> Info
-                </div>
-                <div style="font-size:12px;color:var(--muted);line-height:1.6;">
-                    Setelah rumah sakit ditambahkan, 8 golongan darah standar (A+, A–, B+, B–, AB+, AB–, O+, O–) akan otomatis dibuat dengan jumlah 0.
-                </div>
-            </div>
-            <div class="form-actions">
-                <button type="button" class="btn btn-ghost" onclick="closeModal('modal-tambah-rs')">Batal</button>
-                <button type="submit" name="tambah_rs" class="btn btn-primary">
-                    <i class="fas fa-plus"></i> Tambah RS
-                </button>
-            </div>
-        </form>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:50px">#</th>
+                    <th>Pesan</th>
+                    <th style="width:200px">Waktu</th>
+                    <th style="width:80px">Aksi</th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php
+            $q = mysqli_query($con, "SELECT * FROM feedback ORDER BY created_at DESC");
+            if ($q && mysqli_num_rows($q) > 0):
+                $no = 1;
+                while ($row = mysqli_fetch_assoc($q)):
+            ?>
+                <tr>
+                    <td style="color:var(--muted);font-family:'Space Mono',monospace;font-size:12px;">
+                        <?php echo $no++; ?>
+                    </td>
+                    <td class="td-msg"><?php echo htmlspecialchars($row['pesan']); ?></td>
+                    <td style="color:var(--muted);font-size:12px;font-family:'Space Mono',monospace;">
+                        <?php echo date('d M Y, H:i', strtotime($row['created_at'])); ?>
+                    </td>
+                    <td>
+                        <form method="post" action="admin-panel1.php" style="margin:0;">
+                            <input type="hidden" name="hapus_feedback" value="<?php echo $row['id']; ?>">
+                            <button type="submit" class="btn btn-danger btn-sm"
+                                    onclick="return confirm('Hapus feedback ini?')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+            <?php
+                endwhile;
+            else:
+            ?>
+                <tr>
+                    <td colspan="4" class="empty-state">
+                        <i class="fas fa-inbox"></i>
+                        Belum ada umpan balik dari pelanggan
+                    </td>
+                </tr>
+            <?php endif; ?>
+            </tbody>
+        </table>
     </div>
 </div>
-
-<!-- ═══════════════════════════════════════════════════════
-     MODAL: TAMBAH GOLONGAN DARAH
+     <!-- MODAL: TAMBAH GOLONGAN DARAH -->
 ═══════════════════════════════════════════════════════ -->
 <div class="modal-overlay" id="modal-tambah-golongan">
     <div class="modal">

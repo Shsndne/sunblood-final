@@ -1,23 +1,29 @@
 <?php
 session_start();
-require_once '../includes/db.php';
+
+// ── Koneksi ke DB admin ──────────────────────────────────────
+$con = mysqli_connect("localhost", "root", "12345", "myhmsdb", 3307);
+if (!$con) {
+    die("Koneksi gagal: " . mysqli_connect_error());
+}
 
 $success = false;
-$error = '';
+$error   = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pesan = trim($_POST['feedbackText'] ?? '');
     if (strlen($pesan) < 5) {
         $error = 'Pesan terlalu pendek, minimal 5 karakter.';
     } else {
-        $conn = getDB();
-        $pesan_esc = $conn->real_escape_string($pesan);
-        if ($conn->query("INSERT INTO feedback (pesan) VALUES ('$pesan_esc')")) {
+        $pesan_esc = mysqli_real_escape_string($con, $pesan);
+        if (mysqli_query($con, "INSERT INTO feedback (pesan) VALUES ('$pesan_esc')")) {
             $success = true;
         } else {
-            $error = 'Gagal menyimpan feedback: ' . $conn->error;
+            $error = 'Gagal menyimpan feedback: ' . mysqli_error($con);
         }
-        $conn->close();
+    }
+}
+?>
     }
 }
 ?>
