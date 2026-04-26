@@ -3,6 +3,14 @@
 session_start();
 $con = mysqli_connect("localhost", "root", "12345", "myhmsdb", 3307);
 
+// ── HAPUS FEEDBACK ──────────────────────────────────────
+if (isset($_POST['hapus_feedback'])) {
+    $fb_id = intval($_POST['hapus_feedback']);
+    mysqli_query($con, "DELETE FROM feedback WHERE id=$fb_id");
+    echo "<script>alert('Feedback berhasil dihapus!'); window.location.href='admin-panel1.php?tab=feedback';</script>";
+    exit;
+}
+
 // ── TAMBAH RUMAH SAKIT ──────────────────────────────────────
 if (isset($_POST['tambah_rs'])) {
     $nama    = mysqli_real_escape_string($con, trim($_POST['rs_nama']));
@@ -107,13 +115,6 @@ if (isset($_POST['hapus_foto_rs'])) {
     exit;
 }
 
-// ── HAPUS FEEDBACK ──────────────────────────────────────────
-if (isset($_POST['hapus_feedback'])) {
-    $fb_id = intval($_POST['hapus_feedback']);
-    mysqli_query($con, "DELETE FROM feedback WHERE id=$fb_id");
-    echo "<script>alert('Feedback berhasil dihapus!'); window.location.href='admin-panel1.php?tab=feedback';</script>";
-    exit;
-}
 // ── HITUNG STATS ────────────────────────────────────────────
 $total_rs   = mysqli_num_rows(mysqli_query($con, "SELECT id FROM rumahsakit"));
 $res_stok   = mysqli_query($con, "SELECT SUM(jumlah) as total FROM stokdarah");
@@ -644,6 +645,8 @@ $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'dashboard';
         </div><!-- /tab-stok -->
 
         <!-- ══════════════════════════════════════════
+             UMPAN BALIK
+        ══════════════════════════════════════════ -->
 <!-- ══════════════════════════════════════════
      UMPAN BALIK
 ══════════════════════════════════════════ -->
@@ -663,7 +666,7 @@ $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'dashboard';
                 <tr>
                     <th style="width:50px">#</th>
                     <th>Pesan</th>
-                    <th style="width:200px">Waktu</th>
+                    <th style="width:180px">Waktu</th>
                     <th style="width:80px">Aksi</th>
                 </tr>
             </thead>
@@ -707,7 +710,48 @@ $active_tab = isset($_GET['tab']) ? $_GET['tab'] : 'dashboard';
         </table>
     </div>
 </div>
-     <!-- MODAL: TAMBAH GOLONGAN DARAH -->
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: TAMBAH RUMAH SAKIT
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="modal-tambah-rs">
+    <div class="modal">
+        <button class="modal-close" onclick="closeModal('modal-tambah-rs')">
+            <i class="fas fa-times"></i>
+        </button>
+        <div class="modal-title">Tambah Rumah Sakit</div>
+        <form method="post" action="admin-panel1.php">
+            <div class="form-group">
+                <label class="form-label">Nama Rumah Sakit <span style="color:var(--accent)">*</span></label>
+                <input type="text" name="rs_nama" class="form-input" placeholder="Contoh: RSUP Dr. Kariadi" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Alamat</label>
+                <input type="text" name="rs_alamat" class="form-input" placeholder="Jl. ...">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Telepon</label>
+                <input type="text" name="rs_telepon" class="form-input" placeholder="024-...">
+            </div>
+            <div style="background:var(--card2);border:1px solid var(--border2);border-radius:10px;padding:12px 16px;margin-bottom:4px;">
+                <div style="font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px;">
+                    <i class="fas fa-info-circle" style="margin-right:4px;"></i> Info
+                </div>
+                <div style="font-size:12px;color:var(--muted);line-height:1.6;">
+                    Setelah rumah sakit ditambahkan, 8 golongan darah standar (A+, A–, B+, B–, AB+, AB–, O+, O–) akan otomatis dibuat dengan jumlah 0.
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-ghost" onclick="closeModal('modal-tambah-rs')">Batal</button>
+                <button type="submit" name="tambah_rs" class="btn btn-primary">
+                    <i class="fas fa-plus"></i> Tambah RS
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: TAMBAH GOLONGAN DARAH
 ═══════════════════════════════════════════════════════ -->
 <div class="modal-overlay" id="modal-tambah-golongan">
     <div class="modal">
